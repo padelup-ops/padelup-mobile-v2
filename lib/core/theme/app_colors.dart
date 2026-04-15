@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 class AppColors {
   // Primary Blue Colors (Revolut-inspired with blue)
-  static const Color primary = Color(0xFFXXXXXX);
+  static const Color primary = Color(0xFF2196F3);
   static const Color primaryBlue = Color(0xFF094A73);
   static const Color primaryBlueDark = Color(0xFF094A73);
   static const Color primaryBlueLight = Color(0xFF3B82F6);
