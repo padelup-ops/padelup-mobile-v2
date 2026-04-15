@@ -333,11 +333,9 @@ class HttpService {
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        // Check if it's a paginated response
         if (data is Map && data.containsKey('results')) {
           return data['results'] as List;
         }
-        // Direct list response
         if (data is List) {
           return data;
         }
@@ -349,12 +347,10 @@ class HttpService {
         return [];
       }
     } catch (e) {
-      // Log error silently in production
       return [];
     }
   }
-}
-  // ignore: override_on_non_overriding_member  
+
   static Future<Map<String, dynamic>> patch(
     String endpoint, {
     Map<String, dynamic>? body,
@@ -387,3 +383,4 @@ class HttpService {
       return {'error': e.toString()};
     }
   }
+}  // ← accolade fermante de HttpService
