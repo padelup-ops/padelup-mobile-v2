@@ -1,0 +1,205 @@
+class ClubModel {
+  final String id;
+  final String name;
+  final String address;
+  final double latitude;
+  final double longitude;
+  final List<String> images;
+  final String? primaryPhoto;
+  final double rating;
+  final int reviewCount;
+  final List<CourtModel> courts;
+  final Map<String, String> openingHours;
+  final List<String> amenities;
+  final ContactInfo contact;
+  final PriceRange priceRange;
+  final bool isPartner;
+  final double distance;
+
+  ClubModel({
+    required this.id,
+    required this.name,
+    required this.address,
+    required this.latitude,
+    required this.longitude,
+    required this.images,
+    this.primaryPhoto,
+    required this.rating,
+    required this.reviewCount,
+    required this.courts,
+    required this.openingHours,
+    required this.amenities,
+    required this.contact,
+    required this.priceRange,
+    this.isPartner = false,
+    this.distance = 0.0,
+  });
+
+  factory ClubModel.fromJson(Map<String, dynamic> json) {
+    // Handle the actual API response format
+    return ClubModel(
+      id: json['id'].toString(), // Convert int to String
+      name: json['name'] ?? '',
+      address: json['address'] ?? '',
+      latitude: double.tryParse(json['latitude'].toString()) ?? 0.0,
+      longitude: double.tryParse(json['longitude'].toString()) ?? 0.0,
+      images: json['images'] != null ? List<String>.from(json['images']) : [],
+      primaryPhoto: json['primary_photo'],
+      rating: double.tryParse(json['rating'].toString()) ?? 0.0,
+      reviewCount: json['review_count'] ?? json['reviewCount'] ?? 0,
+      courts: json['courts'] != null && json['courts'] is List
+          ? (json['courts'] as List).map((c) => CourtModel.fromJson(c)).toList()
+          : [],
+      openingHours: json['opening_hours'] != null
+          ? Map<String, String>.from(json['opening_hours'].map((k, v) => MapEntry(k.toString(), v.toString())))
+          : {},
+      amenities: json['amenities'] != null ? List<String>.from(json['amenities']) : [],
+      contact: ContactInfo(
+        phone: json['phone'] ?? '',
+        email: json['email'] ?? '',
+        website: json['website'],
+        reservationLink: json['reservation_link'],
+      ),
+      priceRange: PriceRange(
+        min: double.tryParse(json['price_min']?.toString() ?? '0') ?? 0.0,
+        max: double.tryParse(json['price_max']?.toString() ?? '0') ?? 0.0,
+        currency: json['currency'] ?? 'EUR',
+      ),
+      isPartner: json['is_partner'] ?? json['isPartner'] ?? false,
+      distance: json['distance'] != null ? double.tryParse(json['distance'].toString()) ?? 0.0 : 0.0,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'address': address,
+      'latitude': latitude,
+      'longitude': longitude,
+      'images': images,
+      'rating': rating,
+      'reviewCount': reviewCount,
+      'courts': courts.map((c) => c.toJson()).toList(),
+      'openingHours': openingHours,
+      'amenities': amenities,
+      'contact': contact.toJson(),
+      'priceRange': priceRange.toJson(),
+      'isPartner': isPartner,
+      'distance': distance,
+    };
+  }
+}
+
+class CourtModel {
+  final String id;
+  final String name;
+  final String type;
+  final bool isIndoor;
+  final Map<String, double> prices;
+  final double pricePerHour;
+  final List<String> features;
+  final bool isAvailable;
+
+  CourtModel({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.isIndoor,
+    required this.prices,
+    required this.pricePerHour,
+    required this.features,
+    this.isAvailable = true,
+  });
+
+  factory CourtModel.fromJson(Map<String, dynamic> json) {
+    return CourtModel(
+      id: json['id'].toString(), // Convert int to String
+      name: json['name'] ?? '',
+      type: json['court_type'] ?? json['type'] ?? 'standard',
+      isIndoor: json['is_indoor'] ?? json['isIndoor'] ?? false,
+      prices: json['prices'] != null && json['prices'] is Map
+          ? Map<String, double>.from(json['prices'].map((k, v) =>
+              MapEntry(k.toString(), double.tryParse(v.toString()) ?? 0.0)))
+          : {},
+      pricePerHour: double.tryParse(json['price_per_hour']?.toString() ?? '0') ??
+                    double.tryParse(json['current_price']?.toString() ?? '0') ??
+                    0.0,
+      features: json['features'] != null ? List<String>.from(json['features']) : [],
+      isAvailable: json['is_available'] ?? json['isAvailable'] ?? true,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'type': type,
+      'isIndoor': isIndoor,
+      'prices': prices,
+      'pricePerHour': pricePerHour,
+      'features': features,
+      'isAvailable': isAvailable,
+    };
+  }
+}
+
+class ContactInfo {
+  final String phone;
+  final String email;
+  final String? website;
+  final String? reservationLink;
+
+  ContactInfo({
+    required this.phone,
+    required this.email,
+    this.website,
+    this.reservationLink,
+  });
+
+  factory ContactInfo.fromJson(Map<String, dynamic> json) {
+    return ContactInfo(
+      phone: json['phone'],
+      email: json['email'],
+      website: json['website'],
+      reservationLink: json['reservation_link'],
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'phone': phone,
+      'email': email,
+      'website': website,
+      'reservationLink': reservationLink,
+    };
+  }
+}
+
+class PriceRange {
+  final double min;
+  final double max;
+  final String currency;
+
+  PriceRange({
+    required this.min,
+    required this.max,
+    this.currency = 'EUR',
+  });
+
+  factory PriceRange.fromJson(Map<String, dynamic> json) {
+    return PriceRange(
+      min: json['min'].toDouble(),
+      max: json['max'].toDouble(),
+      currency: json['currency'] ?? 'EUR',
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'min': min,
+      'max': max,
+      'currency': currency,
+    };
+  }
+}
