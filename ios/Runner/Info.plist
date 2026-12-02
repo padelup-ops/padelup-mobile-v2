@@ -55,6 +55,8 @@
 	<string>This app needs access to your photo library to set your profile picture.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>This app needs access to your camera to take profile pictures.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>
