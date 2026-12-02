@@ -31,7 +31,7 @@ class HttpService {
         }
       }
 
-      final uri = Uri.parse('${ApiConfig.baseUrl}$endpoint')
+      final uri = ApiConfig.url(endpoint)
           .replace(queryParameters: queryParams);
 
       final response = await http.get(
@@ -72,7 +72,7 @@ class HttpService {
         }
       }
 
-      final uri = Uri.parse('${ApiConfig.baseUrl}$endpoint');
+      final uri = ApiConfig.url(endpoint);
       final response = await http.post(
         uri,
         headers: ApiConfig.authHeaders(token),
@@ -111,7 +111,7 @@ class HttpService {
         }
       }
 
-      final uri = Uri.parse('${ApiConfig.baseUrl}$endpoint');
+      final uri = ApiConfig.url(endpoint);
       final response = await http.put(
         uri,
         headers: ApiConfig.authHeaders(token),
@@ -149,7 +149,7 @@ class HttpService {
         }
       }
 
-      final uri = Uri.parse('${ApiConfig.baseUrl}$endpoint');
+      final uri = ApiConfig.url(endpoint);
       final response = await http.delete(
         uri,
         headers: ApiConfig.authHeaders(token),
@@ -193,7 +193,7 @@ class HttpService {
         }
       }
 
-      final uri = Uri.parse('${ApiConfig.baseUrl}$endpoint');
+      final uri = ApiConfig.url(endpoint);
       final request = http.MultipartRequest('POST', uri);
 
       // Add headers
@@ -259,7 +259,7 @@ class HttpService {
         }
       }
 
-      final uri = Uri.parse('${ApiConfig.baseUrl}$endpoint');
+      final uri = ApiConfig.url(endpoint);
       final request = http.MultipartRequest('PUT', uri);
 
       // Add headers
@@ -323,7 +323,7 @@ class HttpService {
         }
       }
 
-      final uri = Uri.parse('${ApiConfig.baseUrl}$endpoint')
+      final uri = ApiConfig.url(endpoint)
           .replace(queryParameters: queryParams);
 
       final response = await http.get(
@@ -362,7 +362,7 @@ class HttpService {
         token = await StorageService.getToken();
         if (token == null) return {'error': 'Authentication required'};
       }
-      final uri = Uri.parse('${ApiConfig.baseUrl}$endpoint');
+      final uri = ApiConfig.url(endpoint);
       final response = await http.patch(
         uri,
         headers: ApiConfig.authHeaders(token),
