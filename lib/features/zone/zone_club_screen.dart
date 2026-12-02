@@ -6,6 +6,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../shared/widgets/custom_button.dart';
 import '../../shared/widgets/custom_map.dart';
+import '../booking/zone_slots_section.dart';
 import 'zone_clubs.dart';
 
 /// Fiche d'un club de la zone (OpenStreetMap), dans le style de la fiche club de l'app : la carte en bandeau,
@@ -37,7 +38,7 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
                 _buildHeader(),
                 _buildFacts(),
                 _buildActions(),
-                ...buildExtraSections(context),
+                ZoneSlotsSection(club: club),
                 _buildSource(),
                 const SizedBox(height: 100),
               ],
@@ -47,9 +48,6 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
       ),
     );
   }
-
-  /// Sections ajoutées par la réservation (créneaux, réservation auto) : voir zone_booking.dart.
-  List<Widget> buildExtraSections(BuildContext context) => ZoneClubSections.builder?.call(context, club) ?? const [];
 
   Widget _buildSliverAppBar() {
     return SliverAppBar(
@@ -201,10 +199,4 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
   }
 
   static String _km(double km) => km < 1 ? '${(km * 1000).round()} m' : '${km.toStringAsFixed(km < 10 ? 1 : 0).replaceAll('.', ',')} km';
-}
-
-/// Point d'extension : la réservation (créneaux, réservation auto) ajoute ses sections à la fiche sans que la fiche
-/// dépende d'elle.
-class ZoneClubSections {
-  static List<Widget> Function(BuildContext context, ZoneClub club)? builder;
 }

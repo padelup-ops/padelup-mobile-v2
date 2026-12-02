@@ -17,7 +17,7 @@ extension BookingProviderName on BookingProvider {
 class BookingSlot {
   final BookingProvider provider;
 
-  /// Playtomic : identifiant du club (tenant). Anybuddy : slug du club (page /fr/club/<slug>).
+  /// Playtomic : identifiant du club (tenant). Anybuddy : slug du club (page `/fr/club/<slug>`).
   final String clubKey;
 
   /// Playtomic : identifiant du terrain. Anybuddy : identifiant du service (terrain + durée), s'il est connu.
