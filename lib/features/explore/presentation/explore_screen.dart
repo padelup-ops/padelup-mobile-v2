@@ -9,6 +9,8 @@ import '../../../shared/models/club_model.dart';
 import '../../../services/club_service.dart';
 import '../../../services/location_service.dart';
 import '../../clubs/presentation/club_detail_screen.dart';
+import '../../zone/zone_clubs.dart';
+import '../../zone/zone_club_screen.dart';
 
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key});
@@ -57,18 +59,43 @@ class _ExploreScreenState extends State<ExploreScreen> {
         clubs = await ClubService.instance.getAllClubs();
       }
 
+      final merged = await _withZoneClubs(clubs);
       setState(() {
-        _nearbyClubs = clubs;
+        _nearbyClubs = merged;
         _isLoading = false;
       });
     } catch (e) {
       // If there's an error, try to get all clubs
       final clubs = await ClubService.instance.getAllClubs();
+      final merged = await _withZoneClubs(clubs);
       setState(() {
-        _nearbyClubs = clubs;
+        _nearbyClubs = merged;
         _isLoading = false;
       });
     }
+  }
+
+  /// Ajoute les clubs de padel de la zone (OpenStreetMap) autour du centre de la carte, sans doublon avec les clubs
+  /// du serveur (moins de 200 m).
+  Future<List<ClubModel>> _withZoneClubs(List<ClubModel> serverClubs) async {
+    await ZoneClubService.instance.load();
+    final zone = ZoneClubService.instance.near(_mapCenter.latitude, _mapCenter.longitude, radiusKm: 60, limit: 300);
+    final extra = zone
+        .where((z) => !serverClubs.any((c) => ZoneClubService.duplicates(z.$1, c)))
+        .map((z) => z.$1.toClubModel(distanceKm: z.$2));
+    return [...serverClubs, ...extra];
+  }
+
+  /// Fiche du club : celle de l'app pour un club du serveur, la fiche « zone » pour un club OpenStreetMap.
+  void _openClub(ClubModel club) {
+    final zone = ZoneClub.isZoneId(club.id) ? ZoneClubService.instance.byId(club.id) : null;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => zone != null
+            ? ZoneClubScreen(club: zone, distanceKm: club.distance > 0 ? club.distance : null)
+            : ClubDetailScreen(club: club),
+      ),
+    );
   }
 
   List<ClubModel> get _filteredClubs {
@@ -80,11 +107,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
             .toList();
       case 'indoor':
         return _nearbyClubs
-            .where((club) => club.courts.any((court) => court.isIndoor))
+            .where((club) => club.courts.any((court) => court.isIndoor) || club.amenities.contains('Intérieur'))
             .toList();
       case 'outdoor':
         return _nearbyClubs
-            .where((club) => club.courts.any((court) => !court.isIndoor))
+            .where((club) => club.courts.any((court) => !court.isIndoor) || club.amenities.contains('Extérieur'))
             .toList();
       default:
         return _nearbyClubs;
@@ -336,12 +363,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         text: 'Voir les Détails',
                         type: ButtonType.outline,
                         onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  ClubDetailScreen(club: _selectedClub!),
-                            ),
-                          );
+                          _openClub(_selectedClub!);
                         },
                       ),
                     ),
@@ -368,12 +390,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                             }
                           } else {
                             // Navigate to club detail for booking
-                            Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    ClubDetailScreen(club: _selectedClub!),
-                              ),
-                            );
+                            _openClub(_selectedClub!);
                           }
                         },
                       ),

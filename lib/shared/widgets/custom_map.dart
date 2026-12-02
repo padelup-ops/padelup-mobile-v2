@@ -137,28 +137,32 @@ class _CustomMapState extends State<CustomMap> {
                 if (widget.clubs != null && widget.clubs!.isNotEmpty)
                   MarkerLayer(
                     markers: widget.clubs!.map((club) {
+                      // Clubs de la zone (OpenStreetMap, non partenaires) : même pastille, en blanc.
+                      final zone = club.id.startsWith('osm:');
+                      final size = zone ? 34.0 : 40.0;
                       return Marker(
-                        width: 40.0,
-                        height: 40.0,
+                        width: size,
+                        height: size,
                         point: LatLng(club.latitude, club.longitude),
                         child: GestureDetector(
                           onTap: () => widget.onClubTapped?.call(club),
                           child: Container(
                             decoration: BoxDecoration(
-                              color: AppColors.primaryBlue,
+                              color: zone ? AppColors.surface : AppColors.primaryBlue,
                               shape: BoxShape.circle,
+                              border: zone ? Border.all(color: AppColors.primaryBlue, width: 2) : null,
                               boxShadow: [
                                 BoxShadow(
-                                  color: AppColors.primaryBlue.withValues(alpha: 0.4),
+                                  color: AppColors.primaryBlue.withValues(alpha: zone ? 0.25 : 0.4),
                                   blurRadius: 8,
                                   offset: const Offset(0, 2),
                                 ),
                               ],
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.sports_tennis,
-                              color: AppColors.textOnPrimary,
-                              size: 20,
+                              color: zone ? AppColors.primaryBlue : AppColors.textOnPrimary,
+                              size: zone ? 17 : 20,
                             ),
                           ),
                         ),
