@@ -2,13 +2,13 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../shared/models/club_model.dart';
 import '../core/services/storage_service.dart';
+import '../core/config/api_config.dart';
 
 class SavedClubsService {
   static final SavedClubsService instance = SavedClubsService._internal();
   factory SavedClubsService() => instance;
   SavedClubsService._internal();
 
-  final String baseUrl = 'http://localhost:8000/api';
 
   // Cache saved club IDs
   Set<String> _savedClubIds = {};
@@ -22,7 +22,7 @@ class SavedClubsService {
       }
 
       final response = await http.get(
-        Uri.parse('$baseUrl/saved-clubs/'),
+        ApiConfig.url('/saved-clubs/'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Token $token',
@@ -63,7 +63,7 @@ class SavedClubsService {
       }
 
       final response = await http.post(
-        Uri.parse('$baseUrl/saved-clubs/'),
+        ApiConfig.url('/saved-clubs/'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Token $token',
@@ -95,7 +95,7 @@ class SavedClubsService {
       }
 
       final response = await http.delete(
-        Uri.parse('$baseUrl/saved-clubs/$clubId/'),
+        ApiConfig.url('/saved-clubs/$clubId/'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Token $token',
