@@ -9,6 +9,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../shared/widgets/custom_button.dart';
+import '../autobook/auto_engine.dart';
 import 'anybuddy_api.dart';
 import 'assistant_js.dart';
 import 'booking_models.dart';
@@ -21,7 +22,10 @@ class BookingTarget {
 
   /// Page du club : Playtomic playtomic.com/clubs/<slug>, Anybuddy /fr/club/<slug>.
   final String pageSlug;
-  const BookingTarget({required this.slot, required this.clubName, required this.pageSlug});
+
+  /// La règle de réservation auto qui a trouvé ce créneau (elle comptera la réservation une fois payée).
+  final String? ruleId;
+  const BookingTarget({required this.slot, required this.clubName, required this.pageSlug, this.ruleId});
 
   String get time => slot.localTime;
 }
@@ -64,9 +68,19 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
       ? const ['J\'ouvre ta page de paiement', 'Je vérifie ton créneau', 'Je prépare le paiement', 'Paiement prêt']
       : const ['J\'ouvre la page du club', 'Je touche ton créneau', 'Je choisis la durée', 'J\'avance jusqu\'au paiement'];
 
+  List<DateTime> _reminders = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    // Pendant la réservation, la réservation auto ne rouvre pas d'autre page par-dessus.
+    AutoBookingEngine.instance.bookingScreen(true);
+  }
+
   @override
   void dispose() {
     _cancelled = true;
+    AutoBookingEngine.instance.bookingScreen(false);
     super.dispose();
   }
 
@@ -195,7 +209,13 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
         if (r['pay'] == true) _sawPayment = true;
         if (r['confirmed'] == true && (_sawPayment || r['api'] == true)) {
           _log('réservation confirmée (${r['how'] ?? ''})');
-          if (mounted) setState(() => _confirmed = true);
+          final reminders = await AutoBookingEngine.instance.bookingConfirmed(widget.target);
+          if (mounted) {
+            setState(() {
+              _confirmed = true;
+              _reminders = reminders;
+            });
+          }
           HapticFeedback.heavyImpact();
           return;
         }
@@ -435,6 +455,21 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
           Text('${widget.target.clubName} · ${widget.target.time}${slot.duration > 0 ? ' · ${slot.duration} min' : ''}'
               '${slot.priceLabel.isEmpty ? '' : ' · ${slot.priceLabel}'}',
               style: AppTextStyles.bodyLarge.copyWith(color: AppColors.textSecondary)),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Icon(Icons.notifications_active_outlined, size: 18, color: AppColors.primaryBlue),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  _reminders.isEmpty
+                      ? 'Le match est trop proche pour un rappel : file sur le terrain !'
+                      : 'Rappel${_reminders.length > 1 ? 's' : ''} : ${_reminders.map((d) => '${_two(d.day)}/${_two(d.month)} à ${_two(d.hour)}:${_two(d.minute)}').join(' et ')}.',
+                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                ),
+              ),
+            ],
+          ),
           const Spacer(),
           CustomButton(text: 'Super', onPressed: () => Navigator.of(context).pop()),
         ],
@@ -442,6 +477,8 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
     );
   }
 }
+
+String _two(int n) => n.toString().padLeft(2, '0');
 
 /// Le journal partagé par la page (appels réseau, sans valeurs) : utile pour corriger si une page change.
 String decodeJsonList(String raw) {

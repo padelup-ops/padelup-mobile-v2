@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../zone/zone_clubs.dart';
+import '../autobook/auto_screens.dart';
 import 'booking_flow_screen.dart';
 import 'booking_models.dart';
 import 'club_links.dart';
@@ -159,6 +160,18 @@ class _ZoneSlotsSectionState extends State<ZoneSlotsSection> {
           runSpacing: 8,
           children: [for (final s in byTime.values) _slotChip(s)],
         ),
+      const SizedBox(height: 14),
+      // Rien qui convient ? La réservation auto guette ce club et prévient dès qu'un terrain se libère.
+      OutlinedButton.icon(
+        icon: const Icon(Icons.bolt, color: AppColors.primaryBlue),
+        label: Text('Réservation auto sur ce club', style: AppTextStyles.labelLarge.copyWith(color: AppColors.primaryBlue)),
+        style: OutlinedButton.styleFrom(
+          side: const BorderSide(color: AppColors.primaryBlue),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          minimumSize: const Size.fromHeight(44),
+        ),
+        onPressed: () => showRuleEditor(context, club: widget.club, link: _link),
+      ),
     ];
   }
 

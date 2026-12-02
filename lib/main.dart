@@ -5,6 +5,7 @@ import 'core/theme/app_theme.dart';
 import 'core/constants/app_constants.dart';
 import 'core/services/storage_service.dart';
 import 'features/splash/splash_screen.dart';
+import 'features/autobook/auto_engine.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -12,6 +13,9 @@ void main() async {
   // Initialize storage service
   await StorageService.init();
   await initializeDateFormatting('fr_FR', null);
+
+  // Réservation auto : règles, surveillance des créneaux et notifications (créneau libre, rappels de match).
+  AutoBookingEngine.instance.start();
 
   // Set system UI overlay style
   SystemChrome.setSystemUIOverlayStyle(
@@ -32,6 +36,7 @@ class PadelUpApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: AutoBookingEngine.instance.navigatorKey,
       title: AppConstants.appName,
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,

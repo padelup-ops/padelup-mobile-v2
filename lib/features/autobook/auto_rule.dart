@@ -1,0 +1,166 @@
+import '../booking/booking_models.dart';
+
+/// Moments de la journée proposés (heures du club).
+enum PlayMoment { morning, noon, afternoon, evening, any }
+
+extension PlayMomentInfo on PlayMoment {
+  String get label => const {
+        PlayMoment.morning: 'Le matin',
+        PlayMoment.noon: 'Le midi',
+        PlayMoment.afternoon: 'L\'après-midi',
+        PlayMoment.evening: 'Le soir',
+        PlayMoment.any: 'Toute la journée',
+      }[this]!;
+
+  /// Plage en minutes depuis minuit.
+  (int, int) get range => const {
+        PlayMoment.morning: (8 * 60, 11 * 60 + 30),
+        PlayMoment.noon: (12 * 60, 13 * 60 + 30),
+        PlayMoment.afternoon: (14 * 60, 17 * 60 + 30),
+        PlayMoment.evening: (18 * 60, 21 * 60 + 30),
+        PlayMoment.any: (7 * 60, 23 * 60),
+      }[this]!;
+}
+
+/// Une règle de réservation auto : « ce club, ces jours, ce moment, cette durée ».
+class AutoRule {
+  final String id;
+  final String clubId; // club de la carte (osm:…)
+  final String clubName;
+  final BookingProvider provider;
+  final String clubKey; // Playtomic : identifiant du club ; Anybuddy : slug
+  final String pageSlug;
+
+  Set<int> weekdays; // 1 = lundi … 7 = dimanche (DateTime.weekday)
+  int timeFrom; // minutes depuis minuit
+  int timeTo;
+  List<int> durations;
+  double? maxPrice;
+  int daysAhead;
+  int minNoticeMinutes;
+  bool autoOpen; // ouvrir la réservation tout seul quand l'app est ouverte
+  bool active;
+  int maxBookings; // 0 = sans limite (chaque semaine)
+  int bookingsMade;
+  List<String> bookedDays; // « AAAA-MM-JJ »
+  List<String> notifiedSlots;
+  DateTime? lastCheck;
+  String lastStatus;
+  DateTime? pausedUntil;
+
+  AutoRule({
+    required this.id,
+    required this.clubId,
+    required this.clubName,
+    required this.provider,
+    required this.clubKey,
+    required this.pageSlug,
+    Set<int>? weekdays,
+    this.timeFrom = 18 * 60,
+    this.timeTo = 21 * 60 + 30,
+    List<int>? durations,
+    this.maxPrice,
+    this.daysAhead = 7,
+    this.minNoticeMinutes = 120,
+    this.autoOpen = true,
+    this.active = true,
+    this.maxBookings = 1,
+    this.bookingsMade = 0,
+    List<String>? bookedDays,
+    List<String>? notifiedSlots,
+    this.lastCheck,
+    this.lastStatus = 'Pas encore lancée',
+    this.pausedUntil,
+  })  : weekdays = weekdays ?? {1, 2, 3, 4, 5},
+        durations = durations ?? [90],
+        bookedDays = bookedDays ?? [],
+        notifiedSlots = notifiedSlots ?? [];
+
+  bool get isExhausted => maxBookings > 0 && bookingsMade >= maxBookings;
+  bool get isPaused => pausedUntil != null && pausedUntil!.isAfter(DateTime.now());
+
+  static const dayNames = ['', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
+
+  String get daysLabel {
+    if (weekdays.length == 7) return 'tous les jours';
+    if (weekdays.containsAll({1, 2, 3, 4, 5}) && weekdays.length == 5) return 'en semaine';
+    if (weekdays.containsAll({6, 7}) && weekdays.length == 2) return 'le week-end';
+    return (weekdays.toList()..sort()).map((d) => dayNames[d]).join(' · ');
+  }
+
+  static String hhmm(int m) => '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+
+  String get summary => '$daysLabel · ${hhmm(timeFrom)}–${hhmm(timeTo)} · ${durations.join('/')} min';
+
+  /// Un créneau convient-il à la règle ?
+  bool matches(BookingSlot s, {bool minNotice = true}) {
+    final l = s.start.toLocal();
+    final m = l.hour * 60 + l.minute;
+    if (m < timeFrom || m > timeTo) return false;
+    if (!weekdays.contains(l.weekday)) return false;
+    if (durations.isNotEmpty && s.duration != 0 && !durations.contains(s.duration)) return false;
+    if (maxPrice != null && s.price != null && s.price! > maxPrice!) return false;
+    if (bookedDays.contains(dayKey(l))) return false;
+    return !minNotice || s.start.isAfter(DateTime.now().add(Duration(minutes: minNoticeMinutes)));
+  }
+
+  static String dayKey(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'clubId': clubId,
+        'clubName': clubName,
+        'provider': provider.name,
+        'clubKey': clubKey,
+        'pageSlug': pageSlug,
+        'weekdays': weekdays.toList(),
+        'timeFrom': timeFrom,
+        'timeTo': timeTo,
+        'durations': durations,
+        'maxPrice': maxPrice,
+        'daysAhead': daysAhead,
+        'minNoticeMinutes': minNoticeMinutes,
+        'autoOpen': autoOpen,
+        'active': active,
+        'maxBookings': maxBookings,
+        'bookingsMade': bookingsMade,
+        'bookedDays': bookedDays,
+        'notifiedSlots': notifiedSlots,
+        'lastCheck': lastCheck?.toIso8601String(),
+        'lastStatus': lastStatus,
+        'pausedUntil': pausedUntil?.toIso8601String(),
+      };
+
+  static AutoRule? fromJson(dynamic o) {
+    if (o is! Map) return null;
+    final provider = BookingProvider.values.where((p) => p.name == o['provider']).firstOrNull;
+    if (provider == null) return null;
+    List<int> ints(dynamic v) => (v as List? ?? const []).map((e) => (e as num).toInt()).toList();
+    List<String> strs(dynamic v) => (v as List? ?? const []).map((e) => e.toString()).toList();
+    return AutoRule(
+      id: o['id'].toString(),
+      clubId: (o['clubId'] ?? '').toString(),
+      clubName: (o['clubName'] ?? '').toString(),
+      provider: provider,
+      clubKey: (o['clubKey'] ?? '').toString(),
+      pageSlug: (o['pageSlug'] ?? '').toString(),
+      weekdays: ints(o['weekdays']).toSet(),
+      timeFrom: (o['timeFrom'] as num?)?.toInt() ?? 18 * 60,
+      timeTo: (o['timeTo'] as num?)?.toInt() ?? 21 * 60 + 30,
+      durations: ints(o['durations']),
+      maxPrice: (o['maxPrice'] as num?)?.toDouble(),
+      daysAhead: (o['daysAhead'] as num?)?.toInt() ?? 7,
+      minNoticeMinutes: (o['minNoticeMinutes'] as num?)?.toInt() ?? 120,
+      autoOpen: o['autoOpen'] != false,
+      active: o['active'] != false,
+      maxBookings: (o['maxBookings'] as num?)?.toInt() ?? 1,
+      bookingsMade: (o['bookingsMade'] as num?)?.toInt() ?? 0,
+      bookedDays: strs(o['bookedDays']),
+      notifiedSlots: strs(o['notifiedSlots']),
+      lastCheck: DateTime.tryParse((o['lastCheck'] ?? '').toString()),
+      lastStatus: (o['lastStatus'] ?? '').toString(),
+      pausedUntil: DateTime.tryParse((o['pausedUntil'] ?? '').toString()),
+    );
+  }
+}

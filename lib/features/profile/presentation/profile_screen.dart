@@ -1,3 +1,4 @@
+import '../../autobook/auto_screens.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -355,6 +356,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
             if (result != null && mounted) {
               _loadProfile();
             }
+          },
+        ),
+        _buildMenuItem(
+          icon: Icons.bolt_outlined,
+          title: 'Réservation auto',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const AutoBookingScreen(),
+              ),
+            );
           },
         ),
         _buildMenuItem(
