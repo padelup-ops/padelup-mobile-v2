@@ -1,4 +1,5 @@
 import '../../autobook/auto_screens.dart';
+import '../../update/update_checker.dart';
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
@@ -407,6 +408,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onTap: () {
             // Navigate to help
           },
+        ),
+        _buildMenuItem(
+          icon: Icons.system_update,
+          title: 'Vérifier les mises à jour',
+          onTap: () => checkForUpdateManually(context),
         ),
         _buildMenuItem(
           icon: Icons.info_outline,

@@ -56,11 +56,13 @@ class AnybuddyApi {
   /// Une semaine de créneaux (gardée 2 minutes) : la page et la réservation auto lisent jour par jour.
   static final Map<String, ({DateTime at, DateTime from, List<BookingSlot> slots})> _cache = {};
 
-  static Future<List<BookingSlot>> slots(String slug, DateTime day) async {
+  /// [fresh] : lecture sans le cache (ouverture des réservations, à la seconde près).
+  static Future<List<BookingSlot>> slots(String slug, DateTime day, {bool fresh = false}) async {
     final from = DateTime(day.year, day.month, day.day);
     final cached = _cache[slug];
     List<BookingSlot> week;
-    if (cached != null &&
+    if (!fresh &&
+        cached != null &&
         DateTime.now().difference(cached.at).inSeconds < 120 &&
         !from.isBefore(cached.from) &&
         from.isBefore(cached.from.add(const Duration(days: 7)))) {

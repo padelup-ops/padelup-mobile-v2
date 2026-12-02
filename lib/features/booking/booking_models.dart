@@ -114,3 +114,10 @@ class ClubNames {
     return sa.intersection(sb).length >= 2;
   }
 }
+
+/// « 36 », « 36,50 », « 36.5 € » → 36.5 (null si vide ou nul).
+double? parseAmount(String text) {
+  final cleaned = text.replaceAll(',', '.').replaceAll(RegExp(r'[^0-9.]'), '');
+  final v = double.tryParse(cleaned);
+  return v == null || v <= 0 ? null : v;
+}

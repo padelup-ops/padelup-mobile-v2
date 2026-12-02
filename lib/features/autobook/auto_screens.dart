@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:intl/intl.dart';
@@ -7,6 +9,7 @@ import '../../core/theme/app_text_styles.dart';
 import '../../shared/widgets/custom_button.dart';
 import '../booking/booking_models.dart';
 import '../booking/club_links.dart';
+import '../booking/session_keeper.dart';
 import '../zone/zone_clubs.dart';
 import 'auto_engine.dart';
 import 'auto_rule.dart';
@@ -43,6 +46,7 @@ class AutoBookingScreen extends StatelessWidget {
               style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
             ),
             const SizedBox(height: 16),
+            if (engine.snipe != null) _SnipeCard(snipe: engine.snipe!),
             if (engine.nextMatch != null) _NextMatchCard(match: engine.nextMatch!),
             Text('En veille', style: AppTextStyles.h6),
             const SizedBox(height: 8),
@@ -57,8 +61,10 @@ class AutoBookingScreen extends StatelessWidget {
             _AccountTile(provider: BookingProvider.anybuddy),
             const SizedBox(height: 8),
             Text(
-              'Tu te connectes sur leur site, dans l\'app : ton mot de passe ne passe jamais par PadelUp. '
-              'La surveillance tourne quand l\'app est ouverte ; les notifications te préviennent.',
+              'Tu te connectes sur leur site, dans l\'app : ton mot de passe ne passe jamais par PadelUp. Ta connexion reste '
+              'gardée sur ton téléphone (ce que le site a posé, chiffré). App fermée, iOS réveille PadelUp de temps en temps '
+              'pour guetter et te prévenir (sauf si tu fermes l\'app en la balayant). Pour un club qui ouvre ses créneaux à '
+              'heure fixe, une alarme sonne une minute avant : ouvre l\'app, je lis à la seconde près.',
               style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary),
             ),
           ],
@@ -90,6 +96,68 @@ class _Empty extends StatelessWidget {
   }
 }
 
+/// Ouverture des réservations dans les 3 minutes : compte à rebours, puis lecture à la seconde.
+class _SnipeCard extends StatefulWidget {
+  final Snipe snipe;
+  const _SnipeCard({required this.snipe});
+
+  @override
+  State<_SnipeCard> createState() => _SnipeCardState();
+}
+
+class _SnipeCardState extends State<_SnipeCard> {
+  late final Stream<int> _tick = Stream.periodic(const Duration(seconds: 1), (i) => i);
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.snipe;
+    return StreamBuilder<int>(
+      stream: _tick,
+      builder: (context, _) {
+        final left = s.release.difference(DateTime.now());
+        final (icon, title, line) = switch (s.phase) {
+          SnipePhase.waiting => (
+              Icons.timer_outlined,
+              'Ouverture dans ${left.isNegative ? '0:00' : '${left.inMinutes}:${(left.inSeconds % 60).toString().padLeft(2, '0')}'}',
+              'Les créneaux du ${DateFormat('EEEE d MMM', 'fr_FR').format(s.day)} ouvrent à ${DateFormat('HH:mm').format(s.release)}. '
+                  'Garde l\'app ouverte : je lis à l\'heure pile.'
+            ),
+          SnipePhase.scanning => (Icons.radar, 'C\'est l\'heure : je lis… (${s.attempt})', 'Je cherche ton créneau à la seconde près.'),
+          SnipePhase.found => (Icons.check_circle, 'Trouvé : ${s.found}', 'Je t\'ouvre la réservation : tu n\'as plus qu\'à payer.'),
+          SnipePhase.missed => (Icons.hourglass_empty, 'Rien à l\'ouverture', 'Je continue de guetter et je te préviens.'),
+          SnipePhase.blocked => (Icons.pause_circle_outline, 'Arrêté', 'La plateforme limite les lectures : je ne force pas.'),
+        };
+        return Container(
+          margin: const EdgeInsets.only(bottom: 20),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: AppColors.primaryBlue.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.primaryBlue.withValues(alpha: 0.3)),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: AppColors.primaryBlue),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.clubName, style: AppTextStyles.labelMedium.copyWith(color: AppColors.primaryBlue)),
+                    Text(title, style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w600)),
+                    Text(line, style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+                  ],
+                ),
+              ),
+              IconButton(icon: const Icon(Icons.close, size: 18), onPressed: AutoBookingEngine.instance.cancelSnipe),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _NextMatchCard extends StatelessWidget {
   final BookedMatch match;
   const _NextMatchCard({required this.match});
@@ -117,6 +185,8 @@ class _NextMatchCard extends StatelessWidget {
                 Text(match.clubName, style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w600)),
                 Text('$when${match.duration > 0 ? ' · ${match.duration} min' : ''}${match.price.isEmpty ? '' : ' · ${match.price}'}',
                     style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+                if (match.splitLabel != null)
+                  Text(match.splitLabel!, style: AppTextStyles.bodySmall.copyWith(color: AppColors.courtGreen)),
               ],
             ),
           ),
@@ -163,7 +233,8 @@ class _RuleCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                Text('${rule.summary} · sur ${rule.provider.label}', style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+                Text('${rule.summary} · sur ${rule.provider.label}${rule.hasRelease ? ' · ouverture ${rule.releaseLabel}' : ''}',
+                    style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
                 const SizedBox(height: 6),
                 Text(rule.isExhausted ? 'Réservé : règle terminée.' : rule.lastStatus,
                     style: AppTextStyles.bodySmall.copyWith(color: AppColors.textPrimary)),
@@ -204,6 +275,9 @@ class _RuleEditorState extends State<_RuleEditor> {
   late bool _autoOpen;
   late bool _everyWeek;
   double? _maxPrice;
+  late bool _release;
+  late int _releaseDays;
+  late int _releaseMinutes;
 
   @override
   void initState() {
@@ -217,6 +291,9 @@ class _RuleEditorState extends State<_RuleEditor> {
     _autoOpen = r?.autoOpen ?? true;
     _everyWeek = (r?.maxBookings ?? 1) == 0;
     _maxPrice = r?.maxPrice;
+    _release = r?.hasRelease ?? false;
+    _releaseDays = r?.releaseDays ?? 7;
+    _releaseMinutes = r?.releaseMinutes ?? 0;
   }
 
   String get _clubName => widget.existing?.clubName ?? widget.club?.displayName ?? '';
@@ -234,6 +311,9 @@ class _RuleEditorState extends State<_RuleEditor> {
         ..autoOpen = _autoOpen
         ..maxBookings = _everyWeek ? 0 : 1
         ..maxPrice = _maxPrice
+        ..releaseDays = _release ? _releaseDays : null
+        ..releaseMinutes = _release ? _releaseMinutes : null
+        ..daysAhead = _release && _releaseDays > 7 ? _releaseDays : 7
         ..active = true;
       await engine.updateRule(r);
     } else {
@@ -252,6 +332,9 @@ class _RuleEditorState extends State<_RuleEditor> {
         autoOpen: _autoOpen,
         maxBookings: _everyWeek ? 0 : 1,
         maxPrice: _maxPrice,
+        releaseDays: _release ? _releaseDays : null,
+        releaseMinutes: _release ? _releaseMinutes : null,
+        daysAhead: _release && _releaseDays > 7 ? _releaseDays : 7,
       ));
     }
     if (mounted) {
@@ -332,6 +415,45 @@ class _RuleEditorState extends State<_RuleEditor> {
             const SizedBox(height: 12),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
+              value: _release,
+              activeThumbColor: AppColors.primaryBlue,
+              title: Text('Le club ouvre ses créneaux à heure fixe', style: AppTextStyles.bodyMedium),
+              subtitle: Text(
+                _release
+                    ? 'J-$_releaseDays à ${AutoRule.hhmm(_releaseMinutes)} : alarme une minute avant, je lis à l\'heure pile.'
+                    : 'Par exemple 7 jours avant, à minuit : je mets une alarme et je suis prêt à la seconde.',
+                style: AppTextStyles.caption,
+              ),
+              onChanged: (v) => setState(() => _release = v),
+            ),
+            if (_release)
+              Row(
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.remove_circle_outline),
+                    onPressed: _releaseDays > 1 ? () => setState(() => _releaseDays--) : null,
+                  ),
+                  Text('J-$_releaseDays', style: AppTextStyles.labelLarge),
+                  IconButton(
+                    icon: const Icon(Icons.add_circle_outline),
+                    onPressed: _releaseDays < 21 ? () => setState(() => _releaseDays++) : null,
+                  ),
+                  const Spacer(),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.schedule, size: 18),
+                    label: Text('à ${AutoRule.hhmm(_releaseMinutes)}'),
+                    onPressed: () async {
+                      final t = await showTimePicker(
+                        context: context,
+                        initialTime: TimeOfDay(hour: _releaseMinutes ~/ 60, minute: _releaseMinutes % 60),
+                      );
+                      if (t != null) setState(() => _releaseMinutes = t.hour * 60 + t.minute);
+                    },
+                  ),
+                ],
+              ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
               value: _autoOpen,
               activeThumbColor: AppColors.primaryBlue,
               title: Text('Ouvrir la réservation tout seul', style: AppTextStyles.bodyMedium),
@@ -366,9 +488,16 @@ class _RuleEditorState extends State<_RuleEditor> {
   }
 }
 
-class _AccountTile extends StatelessWidget {
+class _AccountTile extends StatefulWidget {
   final BookingProvider provider;
   const _AccountTile({required this.provider});
+
+  @override
+  State<_AccountTile> createState() => _AccountTileState();
+}
+
+class _AccountTileState extends State<_AccountTile> {
+  BookingProvider get provider => widget.provider;
 
   String get _url => provider == BookingProvider.playtomic ? 'https://app.playtomic.com/login' : 'https://www.anybuddyapp.com/fr/login';
 
@@ -381,9 +510,12 @@ class _AccountTile extends StatelessWidget {
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => AccountWebScreen(title: 'Connexion ${provider.label}', url: _url),
-          )),
+          onTap: () async {
+            await Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => AccountWebScreen(title: 'Connexion ${provider.label}', url: _url, provider: provider),
+            ));
+            if (mounted) setState(() {});
+          },
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
@@ -399,12 +531,18 @@ class _AccountTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(provider.label, style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
-                      Text('Se connecter ou vérifier, une fois : la réservation s\'ouvre déjà connectée',
-                          style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+                      Text(
+                          SessionKeeper.has(provider)
+                              ? 'Connecté : la réservation s\'ouvre déjà connectée'
+                              : 'Se connecter une fois : la réservation s\'ouvre ensuite déjà connectée',
+                          style: AppTextStyles.caption.copyWith(
+                              color: SessionKeeper.has(provider) ? AppColors.courtGreen : AppColors.textSecondary)),
                     ],
                   ),
                 ),
-                const Icon(Icons.arrow_forward_ios, color: AppColors.textTertiary, size: 16),
+                Icon(SessionKeeper.has(provider) ? Icons.check_circle : Icons.arrow_forward_ios,
+                    color: SessionKeeper.has(provider) ? AppColors.courtGreen : AppColors.textTertiary,
+                    size: SessionKeeper.has(provider) ? 20 : 16),
               ],
             ),
           ),
@@ -416,22 +554,50 @@ class _AccountTile extends StatelessWidget {
 
 /// Le site de la plateforme ouvert dans l'app, pour s'y connecter (même stockage que les pages de réservation).
 /// « Continuer avec Apple » et autres fenêtres s'ouvrent par-dessus, reliées à la page.
-class AccountWebScreen extends StatelessWidget {
+class AccountWebScreen extends StatefulWidget {
   final String title;
   final String url;
-  const AccountWebScreen({super.key, required this.title, required this.url});
+  final BookingProvider? provider;
+  const AccountWebScreen({super.key, required this.title, required this.url, this.provider});
+
+  @override
+  State<AccountWebScreen> createState() => _AccountWebScreenState();
+}
+
+class _AccountWebScreenState extends State<AccountWebScreen> {
+  InAppWebViewController? _web;
+
+  /// Connexion repérée sur la page : on garde la session (cookies et stockage posés par le site, jamais le mot de passe).
+  Future<void> _keepSession() async {
+    final p = widget.provider;
+    if (p == null) return;
+    if (await SessionKeeper.detect(p, _web)) await SessionKeeper.save(p, _web);
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(title, style: AppTextStyles.h6),
+        title: Text(widget.title, style: AppTextStyles.h6),
         backgroundColor: AppColors.surface,
         elevation: 0,
-        actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Terminé'))],
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await _keepSession();
+              if (context.mounted) Navigator.of(context).pop();
+            },
+            child: const Text('Terminé'),
+          ),
+        ],
       ),
       body: InAppWebView(
-        initialUrlRequest: URLRequest(url: WebUri(url)),
+        initialUrlRequest: URLRequest(url: WebUri(widget.url)),
+        initialUserScripts: UnmodifiableListView([
+          if (SessionKeeper.storageScript() case final keep?) keep,
+        ]),
+        onWebViewCreated: (c) => _web = c,
+        onLoadStop: (c, url) => _keepSession(),
         initialSettings: InAppWebViewSettings(
           javaScriptEnabled: true,
           javaScriptCanOpenWindowsAutomatically: true,
@@ -481,7 +647,10 @@ class AutoBookingHomeCard extends StatelessWidget {
       builder: (context, _) {
         final active = engine.rules.where((r) => r.active && !r.isExhausted).length;
         final next = engine.nextMatch;
-        final line = next != null
+        final snipe = engine.snipe;
+        final line = snipe != null && snipe.phase == SnipePhase.waiting
+            ? 'Ouverture à ${DateFormat('HH:mm').format(snipe.release)} chez ${snipe.clubName} : je suis prêt.'
+            : next != null
             ? 'Prochaine partie : ${next.clubName}, ${DateFormat("EEE d MMM 'à' HH:mm", 'fr_FR').format(next.start.toLocal())}'
             : active > 0
                 ? '$active règle${active > 1 ? 's' : ''} en veille : je te préviens dès qu\'un terrain se libère.'

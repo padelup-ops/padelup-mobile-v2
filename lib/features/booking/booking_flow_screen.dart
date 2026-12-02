@@ -5,7 +5,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:intl/intl.dart';
 
+import '../../core/services/storage_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../shared/widgets/custom_button.dart';
@@ -14,6 +17,7 @@ import 'anybuddy_api.dart';
 import 'assistant_js.dart';
 import 'booking_models.dart';
 import 'playtomic_api.dart';
+import 'session_keeper.dart';
 
 /// Ce que l'assistant doit choisir sur la page, et de quoi afficher la réservation une fois payée.
 class BookingTarget {
@@ -56,6 +60,19 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
   bool _sawPayment = false;
   bool _started = false;
 
+  /// Anybuddy : l'assistant a choisi « Payer ma part » (chacun paie la sienne sur Anybuddy).
+  bool _paidShare = false;
+
+  /// Montant du bouton de paiement (« Payer 36 € »), pour le partage des frais.
+  double? _payAmount;
+
+  /// Après confirmation, retour sur la page Anybuddy pour inviter les partenaires (chacun y paie sa part).
+  bool _backToPage = false;
+
+  /// Partage des frais, sur l'écran « réservation confirmée » (quand l'organisateur a tout payé).
+  int _players = 4;
+  final TextEditingController _total = TextEditingController();
+
   BookingSlot get slot => widget.target.slot;
   bool get _playtomic => slot.provider == BookingProvider.playtomic;
 
@@ -80,6 +97,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
   @override
   void dispose() {
     _cancelled = true;
+    _total.dispose();
     AutoBookingEngine.instance.bookingScreen(false);
     super.dispose();
   }
@@ -89,6 +107,8 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
   Future<void> _run() async {
     if (_started) return;
     _started = true;
+    // La connexion gardée (cookies que iOS efface à la fermeture de l'app) est remise avant la première page.
+    await SessionKeeper.restoreCookies();
     final pay = _payUrl;
     if (pay != null) {
       _log('lien direct : ${Uri.parse(pay).host}${Uri.parse(pay).path}');
@@ -140,6 +160,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
         case 'next':
           _set(stage: 3, status: 'J\'avance vers le paiement…');
         case 'share':
+          _paidShare = true;
           _set(stage: 3, status: 'Je choisis « Payer ma part »…');
       }
       final acted = did.isNotEmpty && did != 'scroll';
@@ -152,6 +173,9 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
 
   void _paid(String label) {
     _sawPayment = true;
+    _payAmount ??= _amountIn(label);
+    // Arrivé au paiement : le joueur est connecté. On garde cette session pour les prochaines fois.
+    unawaited(SessionKeeper.save(slot.provider, _web));
     setState(() {
       _stage = 4;
       _reachedPayment = true;
@@ -209,12 +233,19 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
         if (r['pay'] == true) _sawPayment = true;
         if (r['confirmed'] == true && (_sawPayment || r['api'] == true)) {
           _log('réservation confirmée (${r['how'] ?? ''})');
+          unawaited(SessionKeeper.save(slot.provider, _web));
           final reminders = await AutoBookingEngine.instance.bookingConfirmed(widget.target);
+          // « Payer ma part » (Anybuddy) : le bouton montrait la part, pas le total ; le partage se fait sur Anybuddy.
+          final total = _paidShare ? slot.price : (_payAmount ?? slot.price);
           if (mounted) {
             setState(() {
               _confirmed = true;
               _reminders = reminders;
+              if (total != null && _total.text.isEmpty) _total.text = _plain(total);
             });
+          }
+          if (total != null && !_paidShare) {
+            unawaited(AutoBookingEngine.instance.updateSplit(widget.target, players: _players, amount: total));
           }
           HapticFeedback.heavyImpact();
           return;
@@ -340,6 +371,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
                 ),
                 initialUserScripts: UnmodifiableListView([
                   UserScript(source: netRecorderJS, injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START),
+                  if (SessionKeeper.storageScript() case final keep?) keep,
                 ]),
                 onWebViewCreated: (c) {
                   _web = c;
@@ -365,7 +397,8 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
           ),
           if (!_revealed && !_confirmed) _preparing(),
           if (_revealed && !_confirmed) Positioned(top: 8, left: 12, right: 12, child: _banner()),
-          if (_confirmed) _confirmedView(),
+          if (_confirmed && !_backToPage) _confirmedView(),
+          if (_confirmed && _backToPage) Positioned(top: 8, left: 12, right: 12, child: _inviteBanner()),
         ],
       ),
     );
@@ -444,37 +477,230 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
   Widget _confirmedView() {
     return Container(
       color: AppColors.background,
-      padding: const EdgeInsets.all(24),
+      child: SafeArea(
+        top: false,
+        child: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            const Align(
+              alignment: Alignment.centerLeft,
+              child: CircleAvatar(radius: 36, backgroundColor: AppColors.secondary, child: Icon(Icons.check, size: 40, color: Colors.white)),
+            ),
+            const SizedBox(height: 20),
+            Text('Ta réservation est confirmée.', style: AppTextStyles.h3),
+            const SizedBox(height: 8),
+            Text('${widget.target.clubName} · ${_longWhen()}${slot.duration > 0 ? ' · ${slot.duration} min' : ''}'
+                '${slot.priceLabel.isEmpty ? '' : ' · ${slot.priceLabel}'}',
+                style: AppTextStyles.bodyLarge.copyWith(color: AppColors.textSecondary)),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                const Icon(Icons.notifications_active_outlined, size: 18, color: AppColors.primaryBlue),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _reminders.isEmpty
+                        ? 'Le match est trop proche pour un rappel : file sur le terrain !'
+                        : 'Rappel${_reminders.length > 1 ? 's' : ''} : ${_reminders.map((d) => '${_two(d.day)}/${_two(d.month)} à ${_two(d.hour)}:${_two(d.minute)}').join(' et ')}.',
+                    style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 20),
+            _splitBlock(),
+            const SizedBox(height: 12),
+            Text('Elle t\'attend dans « Réservation auto », en « Prochaine partie ».',
+                style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+            const SizedBox(height: 16),
+            CustomButton(text: 'Super', onPressed: () => Navigator.of(context).pop()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Partage des frais ──────────────────────────────────────────────────────
+
+  double? get _totalValue => parseAmount(_total.text);
+  double? get _share => _totalValue == null ? null : shareOf(_totalValue!, _players);
+  String _money(double v) => formatMoney(v, slot.currency);
+
+  String _longWhen() => DateFormat("EEEE d MMMM 'à' HH:mm", 'fr_FR').format(slot.start.toLocal());
+
+  /// Le message à envoyer aux autres joueurs.
+  String _message() {
+    final details = [slot.courtName, if (slot.duration > 0) '${slot.duration} min'].where((x) => x.isNotEmpty).join(', ');
+    final parts = <String>[
+      'Padel réservé : ${_longWhen()}, ${widget.target.clubName.isEmpty ? 'au club' : widget.target.clubName}'
+          '${details.isEmpty ? '.' : ' ($details).'}',
+    ];
+    final total = _totalValue, share = _share;
+    if (total != null && share != null) {
+      final name = StorageService.getUsername();
+      final who = (name == null || name.isEmpty) ? 'à l\'organisateur du match' : 'à $name, l\'organisateur du match';
+      parts.add('Total ${_money(total)} pour $_players joueurs : vous devez ${_money(share)} chacun $who.');
+    }
+    return parts.join(' ');
+  }
+
+  void _saveSplit() {
+    unawaited(AutoBookingEngine.instance.updateSplit(widget.target, players: _players, amount: _totalValue));
+  }
+
+  /// Anybuddy, « Payer ma part » : chacun paie la sienne sur Anybuddy, rien à calculer ni à réclamer.
+  Widget _anybuddyShareBlock() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const CircleAvatar(radius: 36, backgroundColor: AppColors.secondary, child: Icon(Icons.check, size: 40, color: Colors.white)),
-          const SizedBox(height: 20),
-          Text('Ta réservation est confirmée.', style: AppTextStyles.h3),
+          Text('Chacun paie sa part sur Anybuddy', style: AppTextStyles.h6),
           const SizedBox(height: 8),
-          Text('${widget.target.clubName} · ${widget.target.time}${slot.duration > 0 ? ' · ${slot.duration} min' : ''}'
-              '${slot.priceLabel.isEmpty ? '' : ' · ${slot.priceLabel}'}',
-              style: AppTextStyles.bodyLarge.copyWith(color: AppColors.textSecondary)),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              const Icon(Icons.notifications_active_outlined, size: 18, color: AppColors.primaryBlue),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  _reminders.isEmpty
-                      ? 'Le match est trop proche pour un rappel : file sur le terrain !'
-                      : 'Rappel${_reminders.length > 1 ? 's' : ''} : ${_reminders.map((d) => '${_two(d.day)}/${_two(d.month)} à ${_two(d.hour)}:${_two(d.minute)}').join(' et ')}.',
-                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
-                ),
-              ),
-            ],
+          Text(
+            'Tu as payé ta part${_payAmount == null ? '' : ' (${_money(_payAmount!)})'}. Anybuddy gère le reste : invite tes '
+            'partenaires depuis leur page, chacun y paie la sienne. Le match est confirmé une fois toutes les parts payées.',
+            style: AppTextStyles.bodyMedium,
           ),
-          const Spacer(),
-          CustomButton(text: 'Super', onPressed: () => Navigator.of(context).pop()),
+          const SizedBox(height: 14),
+          CustomButton(
+            text: 'Inviter mes partenaires sur Anybuddy',
+            type: ButtonType.outline,
+            leading: const Icon(Icons.group_add_outlined, size: 18, color: AppColors.primaryBlue),
+            onPressed: () => setState(() {
+              _backToPage = true;
+              _revealed = true;
+            }),
+          ),
         ],
       ),
     );
+  }
+
+  Widget _inviteBanner() {
+    return Material(
+      elevation: 4,
+      borderRadius: BorderRadius.circular(14),
+      color: AppColors.surface,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            const Icon(Icons.group_add_outlined, color: AppColors.primaryBlue),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text('Invite tes partenaires depuis cette page Anybuddy.',
+                  style: AppTextStyles.labelLarge.copyWith(color: AppColors.textPrimary)),
+            ),
+            TextButton(onPressed: () => setState(() => _backToPage = false), child: const Text('Récap')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _splitBlock() {
+    if (_paidShare) return _anybuddyShareBlock();
+    final share = _share;
+    Widget round(IconData icon, bool enabled, VoidCallback onTap) => IconButton.outlined(
+          onPressed: enabled ? onTap : null,
+          icon: Icon(icon, size: 18),
+          style: IconButton.styleFrom(side: const BorderSide(color: AppColors.border)),
+        );
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Partage des frais', style: AppTextStyles.h6),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(share == null ? '–' : _money(share), style: AppTextStyles.h2.copyWith(color: AppColors.primaryBlue)),
+                    Text('par joueur', style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+                  ],
+                ),
+              ),
+              round(Icons.remove, _players > 2, () {
+                setState(() => _players--);
+                _saveSplit();
+              }),
+              SizedBox(
+                width: 56,
+                child: Column(
+                  children: [
+                    Text('$_players', style: AppTextStyles.h5),
+                    Text('joueurs', style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
+                  ],
+                ),
+              ),
+              round(Icons.add, _players < 8, () {
+                setState(() => _players++);
+                _saveSplit();
+              }),
+            ],
+          ),
+          const Divider(height: 24),
+          Row(
+            children: [
+              Expanded(child: Text('Total payé', style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary))),
+              SizedBox(
+                width: 110,
+                child: TextField(
+                  controller: _total,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  textAlign: TextAlign.right,
+                  style: AppTextStyles.h6,
+                  decoration: const InputDecoration(isDense: true, border: InputBorder.none, hintText: '0'),
+                  onChanged: (_) {
+                    setState(() {});
+                    _saveSplit();
+                  },
+                ),
+              ),
+              const SizedBox(width: 4),
+              Text(slot.currency == 'EUR' ? '€' : slot.currency, style: AppTextStyles.h6),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            share == null
+                ? 'Indique le total payé pour calculer la part de chacun.'
+                : 'Chacun des ${_players - 1} autres joueurs te doit ${_money(share)}.',
+            style: AppTextStyles.bodyMedium.copyWith(color: share == null ? AppColors.textSecondary : AppColors.textPrimary),
+          ),
+          const SizedBox(height: 14),
+          CustomButton(
+            text: 'Envoyer aux joueurs',
+            type: ButtonType.outline,
+            leading: const Icon(Icons.ios_share, size: 18, color: AppColors.primaryBlue),
+            onPressed: share == null ? null : () => SharePlus.instance.share(ShareParams(text: _message())),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _plain(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(2).replaceAll('.', ',');
+
+  /// « Payer 36 € », « Payer 36,50 € » → 36.5
+  static double? _amountIn(String label) {
+    final m = RegExp(r'(\d+(?:[.,]\d{1,2})?)\s*(?:€|eur|chf|mad|dh)', caseSensitive: false).firstMatch(label);
+    return m == null ? null : parseAmount(m.group(1)!);
   }
 }
 

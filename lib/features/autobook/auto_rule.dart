@@ -48,6 +48,11 @@ class AutoRule {
   String lastStatus;
   DateTime? pausedUntil;
 
+  /// Ouverture des réservations du club (facultatif) : les créneaux d'un jour ouvrent J-[releaseDays] à
+  /// [releaseMinutes] (minutes depuis minuit). Alarme une minute avant, et lecture rapide à l'heure pile.
+  int? releaseDays;
+  int? releaseMinutes;
+
   AutoRule({
     required this.id,
     required this.clubId,
@@ -71,6 +76,8 @@ class AutoRule {
     this.lastCheck,
     this.lastStatus = 'Pas encore lancée',
     this.pausedUntil,
+    this.releaseDays,
+    this.releaseMinutes,
   })  : weekdays = weekdays ?? {1, 2, 3, 4, 5},
         durations = durations ?? [90],
         bookedDays = bookedDays ?? [],
@@ -78,6 +85,23 @@ class AutoRule {
 
   bool get isExhausted => maxBookings > 0 && bookingsMade >= maxBookings;
   bool get isPaused => pausedUntil != null && pausedUntil!.isAfter(DateTime.now());
+  bool get hasRelease => releaseDays != null && releaseMinutes != null;
+  String? get releaseLabel => hasRelease ? 'J-$releaseDays à ${hhmm(releaseMinutes!)}' : null;
+
+  /// Prochaines ouvertures de réservation : (moment d'ouverture, jour visé), dans l'ordre.
+  List<({DateTime release, DateTime day})> upcomingReleases({DateTime? now, int limit = 6}) {
+    if (!hasRelease) return const [];
+    final n = now ?? DateTime.now();
+    final today = DateTime(n.year, n.month, n.day);
+    final out = <({DateTime release, DateTime day})>[];
+    for (var offset = 0; offset <= releaseDays! + 21 && out.length < limit; offset++) {
+      final day = DateTime(today.year, today.month, today.day + offset);
+      if (!weekdays.contains(day.weekday) || bookedDays.contains(dayKey(day))) continue;
+      final release = DateTime(day.year, day.month, day.day - releaseDays!, releaseMinutes! ~/ 60, releaseMinutes! % 60);
+      if (release.isAfter(n.subtract(const Duration(minutes: 1)))) out.add((release: release, day: day));
+    }
+    return out;
+  }
 
   static const dayNames = ['', 'lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'];
 
@@ -130,6 +154,8 @@ class AutoRule {
         'lastCheck': lastCheck?.toIso8601String(),
         'lastStatus': lastStatus,
         'pausedUntil': pausedUntil?.toIso8601String(),
+        'releaseDays': releaseDays,
+        'releaseMinutes': releaseMinutes,
       };
 
   static AutoRule? fromJson(dynamic o) {
@@ -161,6 +187,8 @@ class AutoRule {
       lastCheck: DateTime.tryParse((o['lastCheck'] ?? '').toString()),
       lastStatus: (o['lastStatus'] ?? '').toString(),
       pausedUntil: DateTime.tryParse((o['pausedUntil'] ?? '').toString()),
+      releaseDays: (o['releaseDays'] as num?)?.toInt(),
+      releaseMinutes: (o['releaseMinutes'] as num?)?.toInt(),
     );
   }
 }

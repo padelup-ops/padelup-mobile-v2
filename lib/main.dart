@@ -6,6 +6,7 @@ import 'core/constants/app_constants.dart';
 import 'core/services/storage_service.dart';
 import 'features/splash/splash_screen.dart';
 import 'features/autobook/auto_engine.dart';
+import 'features/update/update_checker.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +17,8 @@ void main() async {
 
   // Réservation auto : règles, surveillance des créneaux et notifications (créneau libre, rappels de match).
   AutoBookingEngine.instance.start();
+  // Nouvelle version disponible ? (vérifiée au démarrage et au retour dans l'app, au plus toutes les 6 h)
+  UpdateChecker.instance.start();
 
   // Set system UI overlay style
   SystemChrome.setSystemUIOverlayStyle(

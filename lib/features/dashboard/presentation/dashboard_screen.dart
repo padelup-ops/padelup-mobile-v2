@@ -18,6 +18,7 @@ import '../../profile/presentation/profile_screen.dart';
 import '../../profile/presentation/notifications_screen.dart';
 import '../../matchmaking/presentation/radar_screen.dart';
 import '../../autobook/auto_screens.dart';
+import '../../update/update_checker.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -144,6 +145,8 @@ class _DashboardScreenState extends State<DashboardScreen>
           children: [
             _buildHeader(),
             _buildQuickStats(),
+            // Mise à jour disponible (les mises à jour automatiques ne passent pas toujours).
+            const UpdateBanner(),
             const AutoBookingHomeCard(),
             _buildUpcomingMatches(),
             _buildNearbyClubs(),

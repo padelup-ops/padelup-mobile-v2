@@ -12,7 +12,9 @@ import '../booking/anybuddy_api.dart';
 import '../booking/booking_flow_screen.dart';
 import '../booking/booking_models.dart';
 import '../booking/playtomic_api.dart';
+import '../booking/session_keeper.dart';
 import 'auto_rule.dart';
+import 'background.dart';
 
 /// Une partie réservée (payée sur la plateforme), pour l'historique et les rappels.
 class BookedMatch {
@@ -22,10 +24,39 @@ class BookedMatch {
   final String price;
   final String provider;
 
-  const BookedMatch({required this.clubName, required this.start, required this.duration, required this.price, required this.provider});
+  /// Partage des frais : total payé et nombre de joueurs (réglés sur l'écran « réservation confirmée »).
+  double? amount;
+  int? players;
+  final String currency;
 
-  Map<String, dynamic> toJson() =>
-      {'club': clubName, 'start': start.toIso8601String(), 'duration': duration, 'price': price, 'provider': provider};
+  BookedMatch({
+    required this.clubName,
+    required this.start,
+    required this.duration,
+    required this.price,
+    required this.provider,
+    this.amount,
+    this.players,
+    this.currency = 'EUR',
+  });
+
+  /// « 9 € chacun · 4 joueurs »
+  String? get splitLabel {
+    final a = amount, n = players;
+    if (a == null || n == null || n < 2) return null;
+    return '${formatMoney(shareOf(a, n), currency)} chacun · $n joueurs';
+  }
+
+  Map<String, dynamic> toJson() => {
+        'club': clubName,
+        'start': start.toIso8601String(),
+        'duration': duration,
+        'price': price,
+        'provider': provider,
+        'amount': amount,
+        'players': players,
+        'currency': currency,
+      };
 
   static BookedMatch? fromJson(dynamic o) {
     if (o is! Map) return null;
@@ -37,13 +68,36 @@ class BookedMatch {
       duration: (o['duration'] as num?)?.toInt() ?? 0,
       price: (o['price'] ?? '').toString(),
       provider: (o['provider'] ?? '').toString(),
+      amount: (o['amount'] as num?)?.toDouble(),
+      players: (o['players'] as num?)?.toInt(),
+      currency: (o['currency'] ?? 'EUR').toString(),
     );
   }
 }
 
-/// La réservation auto : surveille les créneaux des règles (tant que l'app est ouverte, toutes les 30 s ; Anybuddy
-/// au plus toutes les 5 min), prévient d'un créneau libre par une notification et, si la règle le permet, ouvre la
-/// réservation toute seule. Le paiement reste au joueur (page de la plateforme).
+/// La part de chacun, arrondie au centime supérieur : l'organisateur n'en est jamais de sa poche.
+double shareOf(double total, int players) => players <= 0 ? total : (total * 100 / players).ceil() / 100;
+
+/// Ouverture des réservations d'un club (« sniper ») : compte à rebours, lecture rapide à l'heure pile.
+enum SnipePhase { waiting, scanning, found, missed, blocked }
+
+class Snipe {
+  final String ruleId;
+  final String clubName;
+  final DateTime release;
+  final DateTime day;
+  SnipePhase phase = SnipePhase.waiting;
+  int attempt = 0;
+  String found = '';
+
+  Snipe({required this.ruleId, required this.clubName, required this.release, required this.day});
+}
+
+/// La réservation auto : surveille les créneaux des règles et prévient d'un créneau libre par une notification ;
+/// si la règle le permet et que l'app est à l'écran, ouvre la réservation toute seule. Le paiement reste au joueur.
+/// - app ouverte : toutes les 30 s (Playtomic au plus toutes les minutes, Anybuddy toutes les 5 min) ;
+/// - app fermée (iPhone) : iOS réveille l'app en arrière-plan, au mieux toutes les 15 min (voir background.dart) ;
+/// - ouverture des réservations d'un club (J-x à hh:mm) : alarme une minute avant, puis lecture rapide à l'heure pile.
 class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
   AutoBookingEngine._();
   static final AutoBookingEngine instance = AutoBookingEngine._();
@@ -53,15 +107,24 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
 
   static const _rulesKey = 'autobook.rules.v1';
   static const _bookedKey = 'autobook.booked.v1';
+  static const _alarmsKey = 'autobook.alarms.v1';
 
   final FlutterLocalNotificationsPlugin _notifs = FlutterLocalNotificationsPlugin();
   List<AutoRule> rules = [];
   List<BookedMatch> booked = [];
   Timer? _timer;
   bool _started = false;
-  bool _foreground = true;
-  bool _running = false;
+  Future<void>? _pass;
   final Map<String, DateTime> _lastAutoOpen = {};
+  String _alarmSignature = '';
+
+  /// Ouverture imminente surveillée (app ouverte), affichée sur l'écran « Réservation auto ».
+  Snipe? snipe;
+  int _snipeToken = 0;
+
+  /// L'app est à l'écran (pas réveillée en arrière-plan par iOS).
+  bool get _foreground => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  bool get _hasActiveRules => rules.any((r) => r.active && !r.isExhausted);
 
   /// Une page de réservation est à l'écran : ni nouvelle page, ni notification pendant ce temps.
   int _bookingScreens = 0;
@@ -91,13 +154,32 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
     );
     await _load();
     WidgetsBinding.instance.addObserver(this);
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => runAll());
+    // Connexion Playtomic / Anybuddy gardée : remise en place avant toute page de la plateforme.
+    unawaited(SessionKeeper.restoreCookies());
+    // Réveils en arrière-plan (app fermée) : le code iOS attend ce signal pour lancer la lecture.
+    await AutoBookBackground.init(_backgroundRun);
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      _armImminentRelease();
+      runAll();
+    });
     // Notification touchée alors que l'app était fermée.
     final launch = await _notifs.getNotificationAppLaunchDetails();
     if (launch?.didNotificationLaunchApp == true) {
       Future.delayed(const Duration(seconds: 2), () => _openFromPayload(launch?.notificationResponse?.payload));
     }
-    unawaited(runAll());
+    unawaited(_rescheduleAlarms());
+    // Laisse l'app s'afficher : une réservation ne s'ouvre toute seule que si l'app est à l'écran.
+    Future.delayed(const Duration(seconds: 2), () {
+      _armImminentRelease();
+      runAll();
+    });
+  }
+
+  /// Réveil en arrière-plan par iOS : lecture des règles, notifications. true = des règles restent actives.
+  Future<bool> _backgroundRun() async {
+    await runAll();
+    await _rescheduleAlarms();
+    return _hasActiveRules;
   }
 
   @override
@@ -109,8 +191,17 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _foreground = state == AppLifecycleState.resumed;
-    if (_foreground) unawaited(runAll());
+    switch (state) {
+      case AppLifecycleState.resumed:
+        _armImminentRelease();
+        unawaited(runAll());
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+        // L'app passe en arrière-plan : iOS la réveillera pour continuer à guetter.
+        unawaited(_hasActiveRules ? AutoBookBackground.schedule() : AutoBookBackground.cancel());
+      default:
+        break;
+    }
   }
 
   Future<bool> requestPermission() async {
@@ -137,6 +228,7 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
     await prefs.setString(_rulesKey, jsonEncode(rules.map((r) => r.toJson()).toList()));
     await prefs.setString(_bookedKey, jsonEncode(booked.map((b) => b.toJson()).toList()));
     notifyListeners();
+    unawaited(_rescheduleAlarms());
   }
 
   Future<void> addRule(AutoRule rule) async {
@@ -160,24 +252,21 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
 
   // ── Surveillance ───────────────────────────────────────────────────────────
 
-  Future<void> runAll({bool force = false}) async {
-    if (_running) return;
-    _running = true;
-    try {
-      for (final r in List.of(rules)) {
-        if (!r.active || r.isExhausted || r.isPaused) continue;
-        final gap = r.provider == BookingProvider.anybuddy ? 300 : 60;
-        if (!force && r.lastCheck != null && DateTime.now().difference(r.lastCheck!).inSeconds < gap) continue;
-        await run(r);
-      }
-    } finally {
-      _running = false;
+  /// Un seul passage à la fois ; un appel pendant un passage attend sa fin.
+  Future<void> runAll({bool force = false}) => _pass ??= _runAll(force).whenComplete(() => _pass = null);
+
+  Future<void> _runAll(bool force) async {
+    for (final r in List.of(rules)) {
+      if (!r.active || r.isExhausted || r.isPaused) continue;
+      final gap = r.provider == BookingProvider.anybuddy ? 300 : 60;
+      if (!force && r.lastCheck != null && DateTime.now().difference(r.lastCheck!).inSeconds < gap) continue;
+      await run(r);
     }
   }
 
-  Future<List<BookingSlot>> _read(AutoRule r, DateTime day) => r.provider == BookingProvider.playtomic
+  Future<List<BookingSlot>> _read(AutoRule r, DateTime day, {bool fresh = false}) => r.provider == BookingProvider.playtomic
       ? PlaytomicApi.slots(r.clubKey, day)
-      : AnybuddyApi.slots(r.clubKey, day);
+      : AnybuddyApi.slots(r.clubKey, day, fresh: fresh);
 
   Future<void> run(AutoRule r, {bool force = false}) async {
     if (!r.active || r.isExhausted || (r.isPaused && !force)) return;
@@ -252,7 +341,16 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
   Future<List<DateTime>> bookingConfirmed(BookingTarget t) async {
     final s = t.slot;
     if (!booked.any((b) => b.start == s.start && b.clubName == t.clubName)) {
-      booked.add(BookedMatch(clubName: t.clubName, start: s.start, duration: s.duration, price: s.priceLabel, provider: s.provider.label));
+      booked.add(BookedMatch(
+        clubName: t.clubName,
+        start: s.start,
+        duration: s.duration,
+        price: s.priceLabel,
+        provider: s.provider.label,
+        amount: s.price,
+        players: 4,
+        currency: s.currency,
+      ));
     }
     final rule = rules.where((r) => r.id == t.ruleId).firstOrNull;
     if (rule != null) {
@@ -266,6 +364,15 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
     }
     await _save();
     return _scheduleReminders(t);
+  }
+
+  /// Partage des frais réglé sur l'écran de confirmation (total payé, nombre de joueurs).
+  Future<void> updateSplit(BookingTarget t, {required int players, double? amount}) async {
+    final m = booked.where((b) => b.start == t.slot.start && b.clubName == t.clubName).firstOrNull;
+    if (m == null) return;
+    m.players = players;
+    if (amount != null) m.amount = amount;
+    await _save();
   }
 
   /// Deux rappels : la veille à 20:00 et 2 h avant (30 min si le match est proche).
@@ -295,11 +402,154 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
     return out.map((e) => e.$2).toList();
   }
 
+  // ── Ouverture des réservations (J-x à hh:mm) ───────────────────────────────
+
+  /// Prochaine ouverture toutes règles confondues.
+  ({AutoRule rule, DateTime release, DateTime day})? get nextRelease {
+    ({AutoRule rule, DateTime release, DateTime day})? best;
+    for (final r in rules) {
+      if (!r.active || r.isExhausted || !r.hasRelease) continue;
+      final next = r.upcomingReleases(limit: 1);
+      if (next.isEmpty) continue;
+      if (best == null || next.first.release.isBefore(best.release)) {
+        best = (rule: r, release: next.first.release, day: next.first.day);
+      }
+    }
+    return best;
+  }
+
+  /// Une ouverture dans les 3 prochaines minutes et l'app à l'écran : compte à rebours puis lecture rapide.
+  void _armImminentRelease() {
+    if (!_foreground) return;
+    final current = snipe;
+    if (current != null && (current.phase == SnipePhase.waiting || current.phase == SnipePhase.scanning)) return;
+    final next = nextRelease;
+    if (next == null) return;
+    final left = next.release.difference(DateTime.now()).inSeconds;
+    if (left > 180 || left < -30) return;
+    if (current != null && current.ruleId == next.rule.id && current.release == next.release) return;
+    unawaited(_startSnipe(next.rule, next.release, next.day));
+  }
+
+  Future<void> _startSnipe(AutoRule rule, DateTime release, DateTime day) async {
+    final token = ++_snipeToken;
+    final s = Snipe(ruleId: rule.id, clubName: rule.clubName, release: release, day: day);
+    snipe = s;
+    notifyListeners();
+    // L'heure pile (on commence 300 ms avant pour absorber la latence).
+    final wait = release.difference(DateTime.now()) - const Duration(milliseconds: 300);
+    if (wait > Duration.zero) await Future.delayed(wait);
+    final start = DateTime.now();
+    // Cadence prudente, depuis le téléphone du joueur : 1 lecture/s pendant 10 s, puis toutes les 3 s jusqu'à 45 s.
+    while (token == _snipeToken && DateTime.now().difference(start).inSeconds < 45) {
+      final current = rules.where((r) => r.id == rule.id).firstOrNull;
+      if (current == null) return cancelSnipe();
+      s
+        ..phase = SnipePhase.scanning
+        ..attempt += 1;
+      notifyListeners();
+      try {
+        final found = (await _read(current, day, fresh: true)).where((x) => current.matches(x, minNotice: false)).toList()
+          ..sort((a, b) => a.start.compareTo(b.start));
+        if (token != _snipeToken) return;
+        if (found.isNotEmpty) {
+          final best = found.first;
+          s
+            ..phase = SnipePhase.found
+            ..found = _when(best);
+          current
+            ..lastStatus = 'Ouverture : ${_when(best)} repéré'
+            ..notifiedSlots.addAll(found.map((x) => x.id));
+          await _notify(
+            title: 'C\'est ouvert · ${current.clubName}',
+            body: '${_when(best)}${best.priceLabel.isEmpty ? '' : ' · ${best.priceLabel}'}. Touche pour réserver.',
+            payload: _payload(current, best),
+          );
+          if (current.autoOpen && _mayAutoOpen(current.id)) {
+            _lastAutoOpen[current.id] = DateTime.now();
+            _open(BookingTarget(slot: best, clubName: current.clubName, pageSlug: current.pageSlug, ruleId: current.id));
+          }
+          await _save();
+          return;
+        }
+      } on ProviderBlocked catch (e) {
+        // Règle du dossier : on ne contourne jamais, on s'arrête.
+        s.phase = SnipePhase.blocked;
+        current.lastStatus = '${e.provider.label} limite les lectures : je me suis arrêté.';
+        await _save();
+        return;
+      } catch (_) {
+        // Erreur réseau passagère : on continue à la cadence prévue.
+      }
+      final elapsed = DateTime.now().difference(start).inSeconds;
+      await Future.delayed(Duration(seconds: elapsed < 10 ? 1 : 3));
+    }
+    if (token == _snipeToken) {
+      s.phase = SnipePhase.missed;
+      rule.lastStatus = 'Rien à l\'ouverture. Je continue de guetter.';
+      await _save();
+    }
+  }
+
+  void cancelSnipe() {
+    _snipeToken++;
+    snipe = null;
+    notifyListeners();
+  }
+
+  /// Alarmes locales une minute avant chaque ouverture : elles sonnent même app fermée (iOS ne laisse pas une app
+  /// tourner à la seconde près en veille). Toucher l'alarme ouvre l'app, prête pour l'heure pile.
+  Future<void> _rescheduleAlarms() async {
+    final releases = <(AutoRule, DateTime, DateTime)>[];
+    for (final r in rules) {
+      if (!r.active || r.isExhausted) continue;
+      for (final n in r.upcomingReleases(limit: 4)) {
+        releases.add((r, n.release, n.day));
+      }
+    }
+    releases.sort((a, b) => a.$2.compareTo(b.$2));
+    final signature = releases.map((e) => '${e.$1.id}:${e.$2.millisecondsSinceEpoch}').join(',');
+    if (signature == _alarmSignature) return;
+    _alarmSignature = signature;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final id in prefs.getStringList(_alarmsKey) ?? const <String>[]) {
+        await _notifs.cancel(id: int.tryParse(id) ?? 0);
+      }
+      final ids = <String>[];
+      for (final (rule, release, day) in releases.take(48)) {
+        final fire = release.subtract(const Duration(minutes: 1));
+        if (!fire.isAfter(DateTime.now())) continue;
+        final id = (rule.id.hashCode ^ (release.millisecondsSinceEpoch ~/ 60000)) & 0x7fffffff;
+        await _notifs.zonedSchedule(
+          id: id,
+          scheduledDate: tz.TZDateTime.from(fire.toUtc(), tz.UTC),
+          notificationDetails: _alarmDetails,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+          title: 'Ouverture dans 1 minute · ${rule.clubName}',
+          body: 'Les créneaux du ${DateFormat('EEEE d MMM', 'fr_FR').format(day)} ouvrent à '
+              '${DateFormat('HH:mm').format(release)}. Ouvre PadelUp : je suis prêt.',
+          payload: 'release',
+        );
+        ids.add('$id');
+      }
+      await prefs.setStringList(_alarmsKey, ids);
+    } catch (e) {
+      debugPrint('Alarmes d\'ouverture : $e');
+    }
+  }
+
   // ── Notifications ──────────────────────────────────────────────────────────
 
   static const _details = NotificationDetails(
     iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true),
     android: AndroidNotificationDetails('autobook', 'Réservation auto', channelDescription: 'Créneaux libres et rappels de match'),
+  );
+
+  static const _alarmDetails = NotificationDetails(
+    iOS: DarwinNotificationDetails(presentAlert: true, presentSound: true, interruptionLevel: InterruptionLevel.timeSensitive),
+    android: AndroidNotificationDetails('autobook', 'Réservation auto',
+        channelDescription: 'Créneaux libres et rappels de match', importance: Importance.high, priority: Priority.high),
   );
 
   Future<void> _notify({required String title, required String body, String? payload}) async {
