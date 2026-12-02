@@ -175,6 +175,26 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
     });
   }
 
+  /// Moteur sans écran (app lancée en arrière-plan par iOS) : règles, notifications et lecture, sans minuterie ni
+  /// page web ; ne rouvre jamais une réservation toute seule.
+  Future<void> startInBackground() async {
+    if (_started) return;
+    _started = true;
+    tzdata.initializeTimeZones();
+    await _notifs.initialize(
+      settings: const InitializationSettings(
+        iOS: DarwinInitializationSettings(
+          requestAlertPermission: false,
+          requestSoundPermission: false,
+          requestBadgePermission: false,
+        ),
+        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+      ),
+    );
+    await _load();
+    await AutoBookBackground.init(_backgroundRun);
+  }
+
   /// Réveil en arrière-plan par iOS : lecture des règles, notifications. true = des règles restent actives.
   Future<bool> _backgroundRun() async {
     await runAll();

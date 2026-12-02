@@ -34,9 +34,12 @@ composants et couleurs existants (AppColors, AppTextStyles, CustomButton) sont u
   (pbxproj, Podfile, AppFrameworkInfo.plist).
 - **Info.plist** contient `UIBackgroundModes = [fetch]` et `BGTaskSchedulerPermittedIdentifiers =
   [com.padelup.autobook.refresh]`.
-- **Ne pas migrer vers UIScene pour l'instant.** Avec le cycle de vie classique (storyboard Main), iOS démarre aussi le
-  moteur Flutter quand il réveille l'app en arrière-plan. Avec UIScene, aucune scène n'est créée en arrière-plan et la
-  lecture app fermée ne tournerait plus. Flutter affiche un avertissement à la compilation : il est normal.
+- **Cycle de vie UIScene** (obligatoire avec le SDK iOS 27 : sans lui, l'app ne démarre pas) : `Info.plist` déclare
+  `FlutterSceneDelegate`. `AppDelegate` enregistre les extensions dans `didInitializeImplicitFlutterEngine`.
+- **App lancée en arrière-plan par iOS** : aucune scène n'est créée, donc il n'y a pas de moteur Flutter d'écran.
+  `AppDelegate` démarre alors un moteur sans écran, sur le point d'entrée Dart `autobookBackgroundMain` (`lib/main.dart`),
+  avec deux extensions seulement : réglages enregistrés et notifications. Il lit les règles, prévient, puis s'arrête.
+  Si l'app est déjà ouverte en mémoire, c'est son moteur qui fait la lecture.
 - Limites d'iOS, qui valent aussi pour toute autre app :
   - le réveil en arrière-plan a lieu au mieux toutes les 15 min, moins souvent si le téléphone est peu utilisé ;
   - il n'a jamais lieu si l'utilisateur ferme l'app en la balayant ;

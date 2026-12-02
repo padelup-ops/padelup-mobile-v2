@@ -33,6 +33,15 @@ void main() async {
   runApp(const PadelUpApp());
 }
 
+/// Point d'entrée du moteur sans écran (iPhone) : iOS a lancé l'app en arrière-plan pour la réservation auto.
+/// Lecture des créneaux des règles et notifications, sans interface (voir ios/Runner/AppDelegate.swift).
+@pragma('vm:entry-point')
+Future<void> autobookBackgroundMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('fr_FR', null);
+  await AutoBookingEngine.instance.startInBackground();
+}
+
 class PadelUpApp extends StatelessWidget {
   const PadelUpApp({super.key});
 
