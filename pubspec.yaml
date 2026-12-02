@@ -95,6 +95,8 @@ flutter:
     - assets/images/
     - assets/icons/
     - assets/logos/
+    # Clubs de padel de la zone (OpenStreetMap, ODbL) : France, Belgique, Suisse, pays frontaliers, Maghreb
+    - assets/data/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
