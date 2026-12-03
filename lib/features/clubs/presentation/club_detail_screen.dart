@@ -14,6 +14,7 @@ import '../../../services/saved_clubs_service.dart';
 import 'booking_screen.dart';
 import '../../../shared/utils/profile_completion_guard.dart';
 import '../../../shared/widgets/app_snackbar.dart';
+import '../../weather/play_weather.dart';
 
 class ClubDetailScreen extends StatefulWidget {
   final ClubModel club;
@@ -103,6 +104,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                 _buildHeader(),
                 _buildRatingAndReviews(),
                 _buildLocationMap(),
+                _buildPlayWeather(),
                 _buildTabSection(),
                 _buildTabContent(),
                 const SizedBox(height: 100), // Space for FAB
@@ -359,6 +361,19 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
           ),
         ],
       ),
+    );
+  }
+
+  /// Météo de jeu : pluie, vent et indice padel des 12 prochaines heures.
+  Widget _buildPlayWeather() {
+    final club = widget.club;
+    if (club.latitude == 0 && club.longitude == 0) return const SizedBox.shrink();
+    final indoorOnly = club.courts.isNotEmpty && club.courts.every((c) => c.isIndoor);
+    return PlayWeatherSection(
+      latitude: club.latitude,
+      longitude: club.longitude,
+      indoor: indoorOnly,
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
     );
   }
 

@@ -38,6 +38,7 @@ import '../../../services/deep_link_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../matches/widgets/shared_match_invite_sheet.dart';
 import 'widgets/dashboard_activities_section.dart';
+import '../../season/seasons.dart';
 import '../../autobook/auto_screens.dart';
 import '../../update/update_checker.dart';
 
@@ -511,6 +512,16 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Widget _buildHomeTab() {
+    // Ambiance de saison (feuilles, neige, confettis…) derrière le contenu de l'accueil.
+    return Stack(
+      children: [
+        Positioned.fill(child: SeasonalOverlay(active: _selectedIndex == 0)),
+        _buildHomeContent(),
+      ],
+    );
+  }
+
+  Widget _buildHomeContent() {
     return RefreshIndicator(
       onRefresh: _loadData,
       child: SingleChildScrollView(

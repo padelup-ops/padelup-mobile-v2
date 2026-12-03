@@ -25,6 +25,7 @@ import '../../../shared/utils/responsive.dart';
 import '../../../core/config/api_config.dart';
 import '../../autobook/auto_screens.dart';
 import '../../update/update_checker.dart';
+import '../../season/seasons.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -619,6 +620,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             );
           },
+        ),
+        _buildMenuItem(
+          icon: Icons.eco_outlined,
+          title: 'Ambiance de saison',
+          onTap: () => showSeasonPicker(context),
         ),
         // _buildMenuItem(
         //   icon: Icons.notifications_outlined,

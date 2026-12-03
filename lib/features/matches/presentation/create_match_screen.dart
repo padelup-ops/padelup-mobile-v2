@@ -23,7 +23,10 @@ import '../../../shared/utils/fuzzy_search_utils.dart';
 import '../../../shared/utils/responsive.dart';
 
 class CreateMatchScreen extends StatefulWidget {
-  const CreateMatchScreen({super.key});
+  /// Club déjà choisi (par exemple un club OpenStreetMap ouvert depuis la carte).
+  final ClubModel? initialClub;
+
+  const CreateMatchScreen({super.key, this.initialClub});
 
   @override
   State<CreateMatchScreen> createState() => _CreateMatchScreenState();
@@ -58,6 +61,7 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
     final userEval = AuthService.instance.currentUser?.evaluationType ?? 'new';
     _matchEvaluationType = userEval;
     _maxSkillLevel = userEval == 'old' ? 10 : 8;
+    _selectedClub = widget.initialClub;
     _loadClubs();
     _loadFriends();
     WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToSelectedDate());

@@ -5,9 +5,14 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../../shared/widgets/custom_button.dart';
+import '../../shared/utils/profile_completion_guard.dart';
+import '../../shared/widgets/app_snackbar.dart';
 import '../../shared/widgets/custom_map.dart';
 import '../booking/zone_slots_section.dart';
+import '../matches/presentation/create_match_screen.dart';
+import '../weather/play_weather.dart';
 import 'zone_clubs.dart';
+import 'zone_match.dart';
 
 /// Fiche d'un club de la zone (OpenStreetMap), dans le style de la fiche club de l'app : la carte en bandeau,
 /// les infos, puis les créneaux et la réservation (Playtomic / Anybuddy) quand le club y est.
@@ -23,6 +28,7 @@ class ZoneClubScreen extends StatefulWidget {
 
 class _ZoneClubScreenState extends State<ZoneClubScreen> {
   ZoneClub get club => widget.club;
+  bool _creatingMatch = false;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +44,12 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
                 _buildHeader(),
                 _buildFacts(),
                 _buildActions(),
+                _buildCreateMatch(),
+                PlayWeatherSection(
+                  latitude: club.latitude,
+                  longitude: club.longitude,
+                  indoor: club.indoor > 0 && club.outdoor == 0,
+                ),
                 ZoneSlotsSection(club: club),
                 _buildSource(),
                 const SizedBox(height: 100),
@@ -174,6 +186,39 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
         ],
       ),
     );
+  }
+
+  /// Créer un match dans ce club : il est d'abord ajouté à PadelUp, puis l'écran de création s'ouvre avec ce club.
+  Widget _buildCreateMatch() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+      child: CustomButton(
+        text: 'Créer un match ici',
+        type: ButtonType.primary,
+        isLoading: _creatingMatch,
+        leading: const Icon(Icons.add_circle_outline, size: 18, color: AppColors.textOnPrimary),
+        onPressed: _createMatch,
+      ),
+    );
+  }
+
+  Future<void> _createMatch() async {
+    if (_creatingMatch) return;
+    if (!ProfileCompletionGuard.check(context, actionName: 'créer un match')) return;
+    setState(() => _creatingMatch = true);
+    try {
+      final serverClub = await ZoneMatch.register(club);
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => CreateMatchScreen(initialClub: serverClub)),
+      );
+    } on ZoneMatchException catch (e) {
+      if (mounted) AppSnackBar.error(context, e.message);
+    } catch (_) {
+      if (mounted) AppSnackBar.error(context, 'Impossible d\'ajouter ce club pour le moment.');
+    } finally {
+      if (mounted) setState(() => _creatingMatch = false);
+    }
   }
 
   Widget _buildSource() {
