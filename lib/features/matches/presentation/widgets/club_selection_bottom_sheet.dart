@@ -4,10 +4,15 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_shadows.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../services/club_service.dart';
+import '../../../../services/location_service.dart';
 import '../../../../services/saved_clubs_service.dart';
 import '../../../../shared/models/club_model.dart';
 import '../../../../shared/utils/fuzzy_search_utils.dart';
+import '../../../../shared/widgets/app_snackbar.dart';
 import '../../../../shared/widgets/club_card.dart';
+import '../../../zone/nearby_clubs.dart';
+import '../../../zone/zone_clubs.dart';
+import '../../../zone/zone_match.dart';
 
 class ClubSelectionBottomSheet extends StatefulWidget {
   final List<ClubModel> availableClubs;
@@ -37,6 +42,12 @@ class _ClubSelectionBottomSheetState extends State<ClubSelectionBottomSheet> {
   String _selectedFilter = 'all'; // 'all', 'favorites', 'partners', 'top_rated'
 
   Timer? _searchDebounceTimer;
+
+  /// Position du joueur (clubs triés par distance) ; zone relue en direct une fois ; club OpenStreetMap en cours d'ajout.
+  ({double lat, double lng})? _position;
+  bool _positionAsked = false;
+  bool _liveRefreshed = false;
+  bool _registering = false;
 
   @override
   void initState() {
@@ -88,6 +99,11 @@ class _ClubSelectionBottomSheetState extends State<ClubSelectionBottomSheet> {
       return;
     }
 
+    if (_selectedFilter == 'all') {
+      await _loadAround();
+      return;
+    }
+
     try {
       final search = _searchController.text.trim();
       final bool? isPartner = _selectedFilter == 'partners' ? true : null;
@@ -129,6 +145,67 @@ class _ClubSelectionBottomSheetState extends State<ClubSelectionBottomSheet> {
           _isLoading = false;
         });
       }
+    }
+  }
+
+  /// « Tous » : les clubs autour du joueur, comme dans l'onglet Clubs. Clubs du serveur, plus les clubs de padel
+  /// d'OpenStreetMap de la zone (si le serveur sait les ajouter), sans doublon, triés par distance.
+  Future<void> _loadAround() async {
+    final search = _searchController.text.trim();
+    try {
+      if (!_positionAsked) {
+        _positionAsked = true;
+        final p = await LocationService.instance.getCurrentLocation();
+        if (p != null) _position = (lat: p.latitude, lng: p.longitude);
+      }
+      final pos = _position;
+      var all = await NearbyClubs.list(search: search, me: pos, withZone: await ZoneMatch.available());
+      if (all.isEmpty && search.isEmpty) all = widget.availableClubs;
+      if (!mounted || _selectedFilter != 'all' || _searchController.text.trim() != search) return;
+      setState(() {
+        _clubs = all;
+        _hasMore = false;
+        _totalCount = all.length;
+        _isLoading = false;
+      });
+      if (!_liveRefreshed && pos != null && all.any((c) => ZoneClub.isZoneId(c.id))) {
+        _liveRefreshed = true;
+        final added = await NearbyClubs.refreshAround(pos.lat, pos.lng);
+        if (added > 0 && mounted && _selectedFilter == 'all') _loadAround();
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _clubs = widget.availableClubs;
+          _hasMore = false;
+          _totalCount = widget.availableClubs.length;
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  /// Club choisi. Un club OpenStreetMap est d'abord ajouté à PadelUp (le serveur le relit chez OpenStreetMap, ou
+  /// renvoie le club s'il le connaît déjà) : le match est ensuite créé comme dans n'importe quel club.
+  Future<void> _pick(ClubModel club) async {
+    if (_registering) return;
+    if (!ZoneClub.isZoneId(club.id)) {
+      widget.onClubSelected(club);
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() => _registering = true);
+    try {
+      final serverClub = await NearbyClubs.forMatch(club);
+      if (!mounted) return;
+      widget.onClubSelected(serverClub);
+      Navigator.of(context).pop();
+    } on ZoneMatchException catch (e) {
+      if (mounted) AppSnackBar.error(context, e.message);
+    } catch (_) {
+      if (mounted) AppSnackBar.error(context, 'Impossible d\'ajouter ce club pour le moment.');
+    } finally {
+      if (mounted) setState(() => _registering = false);
     }
   }
 
@@ -205,7 +282,8 @@ class _ClubSelectionBottomSheetState extends State<ClubSelectionBottomSheet> {
         return FuzzySearchUtils.matches('${club.name} ${club.address} ${club.city}', query);
       }).toList();
     }
-    if (query.isNotEmpty) {
+    // « Tous » : la recherche est déjà faite (nom, et clubs autour d'un lieu comme « Lille »), sans second filtre.
+    if (query.isNotEmpty && _selectedFilter != 'all') {
       return _clubs.where((club) {
         return FuzzySearchUtils.matches('${club.name} ${club.address} ${club.city}', query);
       }).toList();
@@ -345,6 +423,8 @@ class _ClubSelectionBottomSheetState extends State<ClubSelectionBottomSheet> {
               ),
 
               const SizedBox(height: 8),
+              if (_registering)
+                const LinearProgressIndicator(minHeight: 2, color: AppColors.primaryBlue, backgroundColor: Colors.transparent),
 
               // Clubs List
               Expanded(
@@ -548,10 +628,7 @@ class _ClubSelectionBottomSheetState extends State<ClubSelectionBottomSheet> {
   Widget _buildClubTile(ClubModel club) {
     return ClubCard(
       club: club,
-      onTap: () {
-        widget.onClubSelected(club);
-        Navigator.of(context).pop();
-      },
+      onTap: () => _pick(club),
     );
   }
 }

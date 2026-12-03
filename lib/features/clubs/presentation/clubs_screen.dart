@@ -7,12 +7,12 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/custom_text_field.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../shared/widgets/club_card.dart';
-import '../../../services/club_service.dart';
 import '../../../services/location_service.dart';
 import '../../../shared/models/club_model.dart';
 import 'club_detail_screen.dart';
 import '../../explore/presentation/explore_screen.dart';
 import '../../zone/zone_club_screen.dart';
+import '../../zone/nearby_clubs.dart';
 import '../../zone/zone_clubs.dart';
 
 class ClubsScreen extends StatefulWidget {
@@ -94,23 +94,27 @@ class _ClubsScreenState extends State<ClubsScreen>
       final double? minRating = _selectedFilter == 'Les mieux notés' ? 4.5 : null;
       final double? maxDistance = _selectedFilter == 'À proximité' ? 150.0 : null;
 
-      final result = await ClubService.instance.getClubsPaginated(
-        page: 1,
-        pageSize: 100,
-        search: search.isNotEmpty ? search : null,
+      final withZone = _selectedFilter == 'Tous' || _selectedFilter == 'À proximité';
+      final pos = _userPosition;
+      final all = await NearbyClubs.list(
+        search: search,
+        me: pos == null ? null : (lat: pos.latitude, lng: pos.longitude),
+        maxDistanceKm: maxDistance,
         isPartner: isPartner,
         minRating: minRating,
-        lat: _userPosition?.latitude,
-        lng: _userPosition?.longitude,
-        maxDistanceKm: maxDistance,
+        withZone: withZone,
       );
-      final List<ClubModel> server = result['clubs'] as List<ClubModel>;
-      final withZone = _selectedFilter == 'Tous' || _selectedFilter == 'À proximité';
-      final zone = withZone ? await _zoneClubs(search, server, maxDistance) : const <ClubModel>[];
+      if (!mounted) return;
+      if (_searchController.text.trim() != search) {
+        // Le texte a changé pendant le chargement (la nouvelle recherche a pu être ignorée) : on recharge.
+        _isLoading = false;
+        await _loadClubs(refresh: true);
+        return;
+      }
 
       if (mounted) {
         setState(() {
-          _all = _sorted([...server, ...zone]);
+          _all = all;
           _shown = _pageSize;
           _clubs = _all.take(_shown).toList();
           _hasMore = _shown < _all.length;
@@ -130,68 +134,14 @@ class _ClubsScreenState extends State<ClubsScreen>
     }
   }
 
-  Future<List<ClubModel>> _zoneClubs(String search, List<ClubModel> server, double? maxDistance) async {
-    try {
-      await ZoneClubService.instance.load();
-      final q = _fold(search);
-      final pos = _userPosition;
-      final Iterable<(ZoneClub, double)> candidates = pos != null
-          ? ZoneClubService.instance.near(pos.latitude, pos.longitude,
-              radiusKm: maxDistance ?? (q.isEmpty ? 150 : 5000), limit: 100000)
-          : ZoneClubService.instance.all.map((z) => (z, 0.0));
-      final out = <ClubModel>[];
-      for (final (z, km) in candidates) {
-        if (q.isNotEmpty && !_fold('${z.displayName} ${z.city} ${z.street} ${z.postcode}').contains(q)) continue;
-        if (server.any((c) => ZoneClubService.duplicates(z, c))) continue;
-        out.add(z.toClubModel(distanceKm: km));
-        if (out.length >= 300) break;
-      }
-      return out;
-    } catch (_) {
-      return const [];
-    }
-  }
-
   /// Clubs ajoutés à OpenStreetMap depuis la construction de l'app : une fois par ouverture, la zone autour du joueur
   /// est relue en direct (API Overpass) ; s'il y a du nouveau, la liste est recalculée.
   Future<void> _refreshLive() async {
     final pos = _userPosition;
     if (pos == null) return;
     _liveRefreshed = true;
-    try {
-      final added = await ZoneClubService.instance.refreshArea(
-        south: pos.latitude - 0.5,
-        west: pos.longitude - 0.7,
-        north: pos.latitude + 0.5,
-        east: pos.longitude + 0.7,
-      );
-      if (added > 0 && mounted) _loadClubs(refresh: true);
-    } catch (_) {}
-  }
-
-  List<ClubModel> _sorted(List<ClubModel> clubs) {
-    final pos = _userPosition;
-    if (pos == null) {
-      return clubs..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    }
-    final withKm = [
-      for (final c in clubs)
-        c.distance > 0
-            ? c
-            : c.withDistance(ZoneClubService.distanceKm(pos.latitude, pos.longitude, c.latitude, c.longitude)),
-    ];
-    return withKm..sort((a, b) => a.distance.compareTo(b.distance));
-  }
-
-  static String _fold(String s) {
-    const from = 'àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæ';
-    const to = 'aaaaaaceeeeiiiinooooouuuuyyoa';
-    final b = StringBuffer();
-    for (final ch in s.toLowerCase().split('')) {
-      final i = from.indexOf(ch);
-      b.write(i >= 0 ? to[i] : ch);
-    }
-    return b.toString().trim();
+    final added = await NearbyClubs.refreshAround(pos.latitude, pos.longitude);
+    if (added > 0 && mounted) _loadClubs(refresh: true);
   }
 
   Future<void> _loadMoreClubs() async {
