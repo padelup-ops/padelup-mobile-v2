@@ -6,7 +6,7 @@ import '../../core/theme/app_text_styles.dart';
 import 'google_places.dart';
 import 'zone_clubs.dart';
 
-/// « Sur Google Maps », sur la fiche d'un club de la zone : photos (avec leurs auteurs), note et nombre d'avis Google,
+/// « Photos et infos » (Google Maps, cité une fois en bas du bloc), sur la fiche d'un club de la zone : photos (avec leurs auteurs), note et nombre d'avis Google,
 /// ouvert maintenant, horaires, et les liens qui manquent à la fiche (téléphone, site, Google Maps). Lu en direct par
 /// le serveur PadelUp (service payant), jamais gardé. Rien ne s'affiche si Google ne connaît pas le club ou si le
 /// serveur n'est pas configuré.
@@ -38,7 +38,7 @@ class _GooglePlaceSectionState extends State<GooglePlaceSection> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Sur Google Maps', style: AppTextStyles.h6),
+              Text('Photos et infos', style: AppTextStyles.h6),
               const SizedBox(height: 10),
               if (p.photos.isNotEmpty) _photos(p),
               _summary(p),
@@ -179,7 +179,7 @@ class _GooglePlaceSectionState extends State<GooglePlaceSection> {
       if (club.phone.isEmpty && p.phone.isNotEmpty)
         _link(Icons.phone, 'Appeler', () => _open('tel:${p.phone.replaceAll(' ', '')}')),
       if (club.website.isEmpty && p.website.isNotEmpty) _link(Icons.language, 'Site', () => _open(p.website)),
-      if (p.mapsUrl.isNotEmpty) _link(Icons.map_outlined, 'Voir sur Google Maps', () => _open(p.mapsUrl)),
+      if (p.mapsUrl.isNotEmpty) _link(Icons.map_outlined, 'Itinéraire et avis', () => _open(p.mapsUrl)),
     ];
     if (links.isEmpty) return const SizedBox.shrink();
     return Padding(

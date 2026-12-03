@@ -5,6 +5,7 @@ import '../../core/theme/app_shadows.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../models/club_model.dart';
 import '../models/club_real_data.dart';
+import '../../features/zone/google_thumb.dart';
 import '../../features/zone/zone_clubs.dart';
 
 class ClubCard extends StatelessWidget {
@@ -12,11 +13,15 @@ class ClubCard extends StatelessWidget {
   final VoidCallback? onTap;
   final bool isSelected;
 
+  /// Photo Google pour un club sans photo. Seulement dans une liste qui affiche aussi [GoogleAttribution].
+  final bool googlePhoto;
+
   const ClubCard({
     super.key,
     required this.club,
     this.onTap,
     this.isSelected = false,
+    this.googlePhoto = false,
   });
 
   @override
@@ -127,7 +132,10 @@ class ClubCard extends StatelessWidget {
                                 fit: BoxFit.cover,
                                 errorBuilder: (context, error, stackTrace) => _buildFallbackImage(),
                               )
-                            : _buildFallbackImage(),
+                            // Pas de photo dans PadelUp : celle du club sur Google, si Google en a une.
+                            : googlePhoto
+                                ? GoogleThumb(club: club, fallback: _buildFallbackImage())
+                                : _buildFallbackImage(),
 
                         // Top-left dark badge: Indoor / Outdoor
                         if (courtBadgeText != null)
@@ -272,12 +280,9 @@ class ClubCard extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                   )
                                 : Text(
-                                    // Club trouvé par Google Maps : la source est citée (conditions de Google).
-                                    !club.id.startsWith('osm:google/')
-                                        ? 'Tarif sur demande'
-                                        : ZoneClub.namesPadel(club.name)
-                                            ? 'Trouvé sur Google Maps'
-                                            : 'Google Maps · padel à confirmer',
+                                    club.id.startsWith('osm:google/') && !ZoneClub.namesPadel(club.name)
+                                        ? 'Padel à confirmer'
+                                        : 'Tarif sur demande',
                                     style: TextStyle(
                                       color: AppColors.textSecondary,
                                       fontSize: 12.5,

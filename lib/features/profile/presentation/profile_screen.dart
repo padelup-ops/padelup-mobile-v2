@@ -26,6 +26,8 @@ import '../../../core/config/api_config.dart';
 import '../../autobook/auto_screens.dart';
 import '../../update/update_checker.dart';
 import '../../season/seasons.dart';
+import '../../plus/padelup_plus.dart';
+import '../../plus/plus_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -621,6 +623,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             );
           },
         ),
+        // PadelUp+ (réservation auto payante) : seulement là où l'abonnement est vendu (iPhone, serveur à jour).
+        if (PadelUpPlus.instance.enforced)
+          _buildMenuItem(
+            icon: Icons.workspace_premium_outlined,
+            title: 'PadelUp+',
+            onTap: () => showPlusScreen(context),
+          ),
         _buildMenuItem(
           icon: Icons.eco_outlined,
           title: 'Ambiance de saison',

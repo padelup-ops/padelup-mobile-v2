@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:padel_up/features/booking/booking_models.dart';
 import 'package:padel_up/features/booking/club_links.dart';
 import 'package:padel_up/features/zone/google_places.dart';
+import 'package:padel_up/features/zone/google_thumb.dart';
 import 'package:padel_up/features/zone/zone_clubs.dart';
 
 void main() {
@@ -95,5 +96,17 @@ void main() {
     expect(tennis.sourceNotice, contains('pas confirmé'));
     const osm = ZoneClub(osmId: 'way/3', name: 'Tennis Club de Gex', latitude: 46.3, longitude: 6.05);
     expect(osm.padelUnconfirmed, isFalse); // OpenStreetMap : terrains de padel cartographiés
+  });
+
+  test('vignette Google des cartes de club : le club tel que le client Google le cherche', () {
+    const osm = ZoneClub(osmId: 'way/42', name: 'Padel Arena', latitude: 46.24, longitude: 6.02);
+    final fromOsm = GoogleThumb.zoneOf(osm.toClubModel())!;
+    expect((fromOsm.id, fromOsm.name, fromOsm.latitude), ('osm:way/42', 'Padel Arena', 46.24));
+    const google = ZoneClub(osmId: 'google/ChIJabcdefghij', name: 'Padel Club', latitude: 46.2, longitude: 6.1);
+    // Club trouvé par Google : son identifiant de lieu est repris, pas de nouvelle recherche.
+    expect(GoogleThumb.zoneOf(google.toClubModel())!.googlePlaceId, 'ChIJabcdefghij');
+    // Sans position : rien n'est demandé.
+    const nowhere = ZoneClub(osmId: 'way/1', name: 'X', latitude: 0, longitude: 0);
+    expect(GoogleThumb.zoneOf(nowhere.toClubModel()), isNull);
   });
 }

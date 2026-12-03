@@ -13,6 +13,7 @@ import '../booking/session_keeper.dart';
 import '../zone/zone_clubs.dart';
 import 'auto_engine.dart';
 import 'auto_rule.dart';
+import '../plus/plus_screen.dart';
 
 /// « Réservation auto » : les règles en veille, leur état, les comptes Playtomic / Anybuddy et les parties réservées.
 class AutoBookingScreen extends StatelessWidget {
@@ -46,6 +47,7 @@ class AutoBookingScreen extends StatelessWidget {
               style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
             ),
             const SizedBox(height: 16),
+            const PlusStatusTile(),
             if (engine.snipe != null) _SnipeCard(snipe: engine.snipe!),
             if (engine.nextMatch != null) _NextMatchCard(match: engine.nextMatch!),
             Text('En veille', style: AppTextStyles.h6),
@@ -375,6 +377,8 @@ class _RuleEditorState extends State<_RuleEditor> {
     } else {
       final link = widget.link;
       final contact = widget.assisted;
+      // Réservation auto (pas assistée) : abonnement PadelUp+ ou réservations offertes restantes.
+      if (link != null && !await ensureAutobook(context)) return;
       await engine.addRule(
         AutoRule(
           id: DateTime.now().microsecondsSinceEpoch.toString(),

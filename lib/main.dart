@@ -17,6 +17,7 @@ import 'services/deep_link_service.dart';
 import 'features/splash/splash_screen.dart';
 import 'features/autobook/auto_engine.dart';
 import 'features/update/update_checker.dart';
+import 'features/plus/padelup_plus.dart';
 
 /// Boot straight into a foldable preview:
 ///   flutter run --dart-define=FOLD_PREVIEW=true
@@ -78,6 +79,8 @@ void main() async {
 
   // Réservation auto : règles, surveillance des créneaux et notifications (créneau libre, rappels de match).
   AutoBookingEngine.instance.start();
+  // PadelUp+ : abonnement de la réservation auto (achats App Store, 3 réservations offertes).
+  PadelUpPlus.instance.start();
   // App de test : nouveau build sur TestFlight ? (la vraie app garde son rappel, AppUpdateService)
   UpdateChecker.instance.start();
 

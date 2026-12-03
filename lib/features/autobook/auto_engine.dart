@@ -13,6 +13,8 @@ import '../booking/booking_flow_screen.dart';
 import '../booking/booking_models.dart';
 import '../booking/playtomic_api.dart';
 import '../booking/session_keeper.dart';
+import '../plus/padelup_plus.dart';
+import '../plus/plus_screen.dart';
 import 'assisted_booking_screen.dart';
 import 'auto_rule.dart';
 import 'background.dart';
@@ -193,6 +195,7 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
       ),
     );
     await _load();
+    await PadelUpPlus.instance.loadCache();
     await AutoBookBackground.init(_backgroundRun);
   }
 
@@ -276,9 +279,18 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
   /// Un seul passage à la fois ; un appel pendant un passage attend sa fin.
   Future<void> runAll({bool force = false}) => _pass ??= _runAll(force).whenComplete(() => _pass = null);
 
+  /// Message des règles en pause faute d'abonnement (PadelUp+).
+  static const plusNeeded = 'Réservations auto offertes utilisées : abonne-toi à PadelUp+ pour continuer.';
+
   Future<void> _runAll(bool force) async {
+    final allowed = PadelUpPlus.instance.canAutobook;
     for (final r in List.of(rules)) {
       if (!r.active || r.isExhausted || r.isPaused || r.assisted) continue;
+      if (!allowed) {
+        // Ni abonnement ni réservation offerte : pas de surveillance (la réservation assistée, elle, reste gratuite).
+        r.lastStatus = plusNeeded;
+        continue;
+      }
       final gap = r.provider == BookingProvider.anybuddy ? 300 : 60;
       if (!force && r.lastCheck != null && DateTime.now().difference(r.lastCheck!).inSeconds < gap) continue;
       await run(r);
@@ -361,7 +373,13 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
 
   void _open(BookingTarget t) {
     if (bookingOnScreen) return;
-    navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => BookingFlowScreen(target: t)));
+    final nav = navigatorKey.currentState;
+    if (t.ruleId != null && !PadelUpPlus.instance.canAutobook) {
+      // Créneau trouvé par la réservation auto, mais plus de réservation offerte : PadelUp+ d'abord.
+      nav?.push(MaterialPageRoute(builder: (_) => PlusScreen(reason: PadelUpPlus.instance.access?.freeLabel)));
+      return;
+    }
+    nav?.push(MaterialPageRoute(builder: (_) => BookingFlowScreen(target: t)));
   }
 
   // ── Réservation payée ──────────────────────────────────────────────────────
@@ -390,6 +408,13 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
       }
       if (rule.isExhausted) rule.active = false;
       rule.lastStatus = 'Réservé : ${_when(s)}';
+      // Réservation auto : comptée par le serveur (offerte ou abonnement PadelUp+).
+      unawaited(PadelUpPlus.instance.recordUse(
+        key: '${rule.id}:${s.start.toUtc().toIso8601String()}',
+        club: t.clubName,
+        provider: s.provider.label,
+        start: s.start,
+      ));
     }
     await _save();
     return _scheduleReminders(t);
@@ -498,6 +523,10 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> _startSnipe(AutoRule rule, DateTime release, DateTime day) async {
+    if (!rule.assisted && !PadelUpPlus.instance.canAutobook) {
+      rule.lastStatus = plusNeeded;
+      return;
+    }
     final token = ++_snipeToken;
     final s = Snipe(ruleId: rule.id, clubName: rule.clubName, release: release, day: day);
     snipe = s;

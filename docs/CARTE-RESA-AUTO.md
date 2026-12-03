@@ -38,6 +38,8 @@ configure`). L'app de test reçoit les fichiers Firebase chiffrés depuis le dé
 | Onglets « Playtomic » et « Anybuddy » de la carte « Explorer les clubs » et de sa recherche : filtrent les clubs réservables sur chaque plateforme. Un club y figure d'après les liens déjà connus de l'app, son site (lien Playtomic ou Anybuddy), la liste publique des clubs Anybuddy embarquée (`assets/data/anybuddy-clubs.txt`) et les liens partagés par les joueurs. Playtomic ne publie pas sa liste de clubs par zone (et refuse les robots) : l'onglet Playtomic est incomplet, un bandeau le dit | `explore_screen.dart`, `lib/features/booking/club_platforms.dart`, `anybuddy_api.dart` (`SlugIndex`) |
 | « Comment réserver ici ? » (clubs ni sur Playtomic ni sur Anybuddy) : les joueurs indiquent comment on réserve (lien Playtomic ou Anybuddy, site de réservation du club, téléphone, adhérents seulement) et quand les réservations ouvrent. La réponse la plus confirmée s'affiche sur la fiche ; un lien Playtomic ou Anybuddy partagé rend la réservation auto possible pour tous. Serveur : `GET/POST/DELETE /clubs/booking-info/`, `GET /clubs/booking-info/bulk/`. Sans ces routes, l'app ne propose pas de partager | `lib/features/booking/booking_info.dart`, `booking_info_section.dart`, `zone_slots_section.dart`, `club_links.dart` |
 | Réservation assistée (même clubs) : une règle comme la réservation auto, mais l'app ne réserve pas. À l'ouverture des réservations (J-x à hh:mm, d'après les joueurs, J-2 à 10:00 sinon), une notification « À toi de réserver » ouvre un écran avec le site du club, l'appel, ou un message déjà rédigé (SMS, WhatsApp, e-mail). « C'est réservé » note la partie et pose les rappels du match | `lib/features/autobook/assisted_booking_screen.dart`, `auto_rule.dart`, `auto_engine.dart`, `auto_screens.dart` |
+| PadelUp+ (réservation auto payante, iPhone) : 3 réservations auto offertes par compte, puis abonnement App Store au mois (4,99 €) ou à l'année (prix réduit). Achat StoreKit 2, vérifié par le serveur (signature d'Apple) ; renouvellements et remboursements par les notifications serveur d'Apple. Sans abonnement ni réservation offerte : plus de surveillance des règles auto, l'écran PadelUp+ s'ouvre à la création d'une règle ou au toucher d'une alerte. Restent gratuits : créneaux libres, réservation manuelle, réservation assistée, « Comment réserver ici ? ». Rien n'est bloqué sur Android ni si le serveur n'a pas les routes `/store/autobook/` | `lib/features/plus/`, `auto_engine.dart`, `auto_screens.dart`, `profile_screen.dart` |
+| Photos Google des clubs sans photo dans « Trouver des clubs » : chargées quand la carte s'affiche (pas pendant un défilement rapide), auteur écrit sur la photo, « Photos : Google Maps » une seule fois sous la liste. Les autres mentions de Google sont réduites au minimum demandé par Google | `lib/features/zone/google_thumb.dart`, `club_card.dart`, `clubs_screen.dart` |
 
 ## Règles à garder
 
@@ -96,6 +98,9 @@ Ce qui ne marche pas dans l'app de test, et c'est normal :
    `0002-nettoyer-clubs.patch` ajoute la commande `nettoyer_clubs`, qui retire de la base les notes sans avis et le prix
    par défaut des clubs sans terrain (aperçu d'abord, `--apply` pour appliquer, rien n'est supprimé). La météo de jeu
    a été retirée de l'app (elle chargeait les fiches club) ; le patch `0006` la retire aussi du serveur.
+   PadelUp+ : patch `0007`, plus les abonnements à créer dans App Store Connect (`padelup.plus.mensuel`,
+   `padelup.plus.annuel` ; app de test : `padelup.test.plus.mensuel`, `padelup.test.plus.annuel`) et la variable
+   `APPLE_APP_IDS` (mode d'emploi dans le README des patchs).
 4. **iOS 15 minimum :** fait dans ce dépôt (projet Xcode et Podfile), car Xcode 27 refuse les cibles plus anciennes.
 5. **Radar et remise à zéro des statistiques :** ils sont prévus pour une version suivante et ne font pas partie de cette
    branche.
@@ -103,10 +108,10 @@ Ce qui ne marche pas dans l'app de test, et c'est normal :
 ## Tests
 
 ```
-flutter test test/assisted_booking_test.dart test/google_places_test.dart test/nearby_clubs_test.dart test/club_real_data_test.dart test/zone_clubs_test.dart test/overpass_test.dart test/booking_test.dart test/auto_rule_test.dart test/release_and_split_test.dart test/season_test.dart
+flutter test test/padelup_plus_test.dart test/assisted_booking_test.dart test/google_places_test.dart test/nearby_clubs_test.dart test/club_real_data_test.dart test/zone_clubs_test.dart test/overpass_test.dart test/booking_test.dart test/auto_rule_test.dart test/release_and_split_test.dart test/season_test.dart
 ```
 
-Les 49 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
+Les 53 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
 n'a pas été modifié.
 
 ### Recherche et rapidité (carte « Explorer les Clubs », onglet Clubs, choix du club d'un match)

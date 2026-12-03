@@ -89,8 +89,8 @@ class ZoneClub {
           ? 'Club repéré dans le répertoire Sirene (INSEE, Licence Ouverte 2.0), à l\'adresse déclarée par l\'exploitant.'
           : fromGoogle
               ? (padelUnconfirmed
-                  ? 'Club trouvé sur Google Maps. Le padel n\'y est pas confirmé : renseigne-toi auprès du club.'
-                  : 'Club trouvé sur Google Maps.')
+                  ? 'Le padel n\'y est pas confirmé : renseigne-toi auprès du club. Infos : Google Maps.'
+                  : 'Infos : Google Maps.')
               : 'Club repéré sur OpenStreetMap (© contributeurs OpenStreetMap, ODbL).';
 
   /// Les infos lues en direct sur OpenStreetMap complètent celles du fichier embarqué, sans effacer ce qui manque.

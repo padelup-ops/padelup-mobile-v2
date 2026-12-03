@@ -14,6 +14,7 @@ import '../../explore/presentation/explore_screen.dart';
 import '../../zone/zone_club_screen.dart';
 import '../../zone/nearby_clubs.dart';
 import '../../zone/zone_clubs.dart';
+import '../../zone/google_thumb.dart';
 
 class ClubsScreen extends StatefulWidget {
   const ClubsScreen({super.key});
@@ -332,10 +333,11 @@ class _ClubsScreenState extends State<ClubsScreen>
             controller: _scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 100),
-            itemCount: rows + (hasFooter ? 1 : 0),
+            itemCount: rows + 1,
             itemBuilder: (context, index) {
               if (index == rows) {
-                return _buildLoadMoreFooter();
+                // « Charger plus », puis la mention de la source des photos (une seule fois pour la liste).
+                return Column(children: [if (hasFooter) _buildLoadMoreFooter(), const GoogleAttribution()]);
               }
               if (columns == 1) {
                 return _buildClubCard(_clubs[index]);
@@ -399,6 +401,7 @@ class _ClubsScreenState extends State<ClubsScreen>
   Widget _buildClubCard(ClubModel club) {
     return ClubCard(
       club: club,
+      googlePhoto: true,
       onTap: () => _navigateToClubDetail(club),
     );
   }

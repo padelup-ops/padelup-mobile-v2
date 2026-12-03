@@ -32,7 +32,7 @@ class ZoneMatch {
 
   /// Un club trouvé seulement sur Google Maps ne peut pas être ajouté à PadelUp (les conditions de Google interdisent
   /// d'en garder les données).
-  static const googleOnly = 'Ce club, trouvé sur Google Maps, n\'est pas encore dans PadelUp : impossible d\'y créer un match pour le moment.';
+  static const googleOnly = 'Ce club n\'est pas encore dans PadelUp : impossible d\'y créer un match pour le moment.';
 
   /// Corps envoyé au serveur. Seuls l'identifiant OSM, le nom, la position et la ville partent : le serveur
   /// s'en sert seulement si OpenStreetMap ne répond pas.
