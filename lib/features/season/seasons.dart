@@ -7,8 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 
-/// Ambiance de saison (reprise de PadelUp Neo) : feuilles en automne, neige à Noël et en hiver, confettis au
-/// Nouvel An, pétales au printemps, éclats de soleil l'été. Elle tombe derrière le contenu de l'accueil.
+/// Ambiance de saison (reprise de PadelUp Neo) : feuilles en automne, neige en hiver, confettis au Nouvel An, pétales
+/// au printemps, éclats de soleil l'été. Elle tombe derrière le contenu de l'accueil. À Noël (tout décembre) : neige
+/// plus dense, guirlande lumineuse en haut de l'accueil (`SeasonGarland`) et bonnet de Noël sur la photo du joueur
+/// (`SantaHat`).
 enum Season {
   autumn('Automne'),
   halloween('Halloween'),
@@ -173,11 +175,11 @@ class SeasonPainter extends CustomPainter {
   final bool reduceMotion;
 
   SeasonPainter({required this.season, required this.t, required this.density, required this.reduceMotion})
-      : super(repaint: t);
+    : super(repaint: t);
 
   int get count {
     final base = switch (season) {
-      Season.christmas => 26,
+      Season.christmas => 36,
       Season.winter => 14,
       Season.newYear => 22,
       Season.autumn || Season.halloween => 12,
@@ -193,10 +195,22 @@ class SeasonPainter extends CustomPainter {
     return x - x.floorToDouble();
   }
 
-  static const _autumn = [Color(0xFFE3631C), Color(0xFFF2A640), Color(0xFFC7381C), Color(0xFFF7C445), Color(0xFF8C4A1F)];
+  static const _autumn = [
+    Color(0xFFE3631C),
+    Color(0xFFF2A640),
+    Color(0xFFC7381C),
+    Color(0xFFF7C445),
+    Color(0xFF8C4A1F),
+  ];
   static const _halloween = [Color(0xFFFF731A), Color(0xFF8C40BF), Color(0xFFF2A633)];
   static const _spring = [Color(0xFFFFC7DB), Color(0xFFFFE6F0), Color(0xFFFA9EBF)];
-  static const _confetti = [Color(0xFFC3D601), Color(0xFF111827), Color(0xFFD9B333), Color(0xFFCC4D73), Color(0xFF40A68C)];
+  static const _confetti = [
+    Color(0xFFC3D601),
+    Color(0xFF111827),
+    Color(0xFFD9B333),
+    Color(0xFFCC4D73),
+    Color(0xFF40A68C),
+  ];
   static const _snow = Color(0xFF9EB5CC); // gris-bleu doux : visible sur le fond blanc de l'app
 
   @override
@@ -222,7 +236,11 @@ class SeasonPainter extends CustomPainter {
     final x = rnd(i, 4) * size.width + math.sin(t * (0.6 + rnd(i, 5)) + phase) * sway;
     final depth = 0.55 + rnd(i, 6) * 0.65;
     final angle = t * (rnd(i, 7) - 0.5) * 2.4 + phase;
-    final opacity = season == Season.summer ? 0.2 + 0.3 * math.sin(t * 1.5 + phase).abs() : 0.55;
+    final opacity = switch (season) {
+      Season.summer => 0.2 + 0.3 * math.sin(t * 1.5 + phase).abs(),
+      Season.christmas => 0.75,
+      _ => 0.55,
+    };
 
     canvas.save();
     canvas.translate(x, y);
@@ -245,11 +263,11 @@ class SeasonPainter extends CustomPainter {
         );
       case Season.christmas:
       case Season.winter:
-        final r = (season == Season.christmas ? 3.0 : 2.4) * depth;
+        final r = (season == Season.christmas ? 3.4 : 2.4) * depth;
         final color = _snow.withValues(alpha: 0.9 * opacity);
-        if (i % 4 == 0) {
+        if (i % (season == Season.christmas ? 3 : 4) == 0) {
           canvas.drawPath(
-            _flake(r * 2.2),
+            _flake(r * 2.4),
             Paint()
               ..style = PaintingStyle.stroke
               ..strokeWidth = 1
@@ -360,7 +378,7 @@ class _SeasonPickerSheet extends StatelessWidget {
               Text('Ambiance', style: AppTextStyles.h5),
               const SizedBox(height: 6),
               Text(
-                'Feuilles en automne, neige à Noël, confettis au Nouvel An… sur l\'accueil. '
+                'Feuilles en automne, guirlande et neige à Noël, confettis au Nouvel An… sur l\'accueil. '
                 'Aujourd\'hui : ${Season.current().label}.',
                 style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
               ),
@@ -391,4 +409,244 @@ class _SeasonPickerSheet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Noël est-il affiché ? (réglage « selon la date » en décembre, ou Noël imposé dans le profil)
+bool isChristmasShown([String? raw, DateTime? date]) =>
+    SeasonSetting.resolve(raw ?? SeasonSetting.mode.value, date) == Season.christmas;
+
+/// Guirlande lumineuse de Noël, en haut de l'accueil : des ampoules de couleur qui scintillent, accrochées à un fil en
+/// festons. Rien hors de Noël. Elle ne prend aucun geste ; les ampoules restent allumées sans scintiller quand
+/// « Réduire les animations » est activé.
+class SeasonGarland extends StatefulWidget {
+  static const height = 46.0;
+  const SeasonGarland({super.key});
+
+  @override
+  State<SeasonGarland> createState() => _SeasonGarlandState();
+}
+
+class _SeasonGarlandState extends State<SeasonGarland> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  final ValueNotifier<double> _t = ValueNotifier(0);
+  Duration _last = Duration.zero;
+
+  @override
+  void initState() {
+    super.initState();
+    SeasonSetting.load();
+    SeasonSetting.mode.addListener(_sync);
+    _ticker = createTicker((elapsed) {
+      // 20 images par seconde suffisent pour un scintillement.
+      if (elapsed - _last < const Duration(milliseconds: 50)) return;
+      _last = elapsed;
+      _t.value = elapsed.inMicroseconds / 1e6;
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync();
+  }
+
+  void _sync() {
+    if (!mounted) return;
+    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final run = isChristmasShown() && !reduce && TickerMode.valuesOf(context).enabled;
+    if (run && !_ticker.isActive) {
+      _ticker.start();
+    } else if (!run && _ticker.isActive) {
+      _ticker.stop();
+      _last = Duration.zero;
+    }
+  }
+
+  @override
+  void dispose() {
+    SeasonSetting.mode.removeListener(_sync);
+    _ticker.dispose();
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<String>(
+      valueListenable: SeasonSetting.mode,
+      builder: (context, raw, _) {
+        if (!isChristmasShown(raw)) return const SizedBox.shrink();
+        final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+        return IgnorePointer(
+          child: ExcludeSemantics(
+            child: RepaintBoundary(
+              child: SizedBox(
+                height: SeasonGarland.height,
+                width: double.infinity,
+                child: CustomPaint(
+                  painter: GarlandPainter(t: _t, twinkle: !reduce),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class GarlandPainter extends CustomPainter {
+  final ValueNotifier<double> t;
+  final bool twinkle;
+  GarlandPainter({required this.t, this.twinkle = true}) : super(repaint: t);
+
+  static const colors = [Color(0xFFE53935), Color(0xFFFFC21A), Color(0xFF2EA84F), Color(0xFF2F80ED), Color(0xFFFF7A1A)];
+  static const _wire = Color(0xFF24463A);
+  static const _top = 4.0, _sag = 15.0, _perSwag = 5;
+
+  /// Festons du fil : environ un tous les 120 points, trois au moins.
+  static int swags(double width) => math.max(3, (width / 120).round());
+
+  static Offset _on(Offset a, Offset c, Offset b, double s) =>
+      a * ((1 - s) * (1 - s)) + c * (2 * (1 - s) * s) + b * (s * s);
+
+  /// Points d'accroche des ampoules sur le fil (pour le dessin et les tests).
+  static List<Offset> bulbs(Size size) {
+    final n = swags(size.width), w = size.width / n, out = <Offset>[];
+    for (var k = 0; k < n; k++) {
+      final a = Offset(k * w, _top), b = Offset((k + 1) * w, _top), c = Offset((k + 0.5) * w, _top + 2 * _sag);
+      for (var j = 1; j <= _perSwag; j++) {
+        out.add(_on(a, c, b, j / (_perSwag + 1)));
+      }
+    }
+    return out;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final n = swags(size.width), w = size.width / n;
+    final wire = Path();
+    for (var k = 0; k < n; k++) {
+      wire
+        ..moveTo(k * w, _top)
+        ..quadraticBezierTo((k + 0.5) * w, _top + 2 * _sag, (k + 1) * w, _top);
+    }
+    canvas.drawPath(
+      wire,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.8
+        ..isAntiAlias = true
+        ..color = _wire,
+    );
+    final time = t.value;
+    final points = bulbs(size);
+    for (var i = 0; i < points.length; i++) {
+      final p = points[i];
+      final color = colors[i % colors.length];
+      final phase = SeasonPainter.rnd(i, 9) * 2 * math.pi;
+      final glow = twinkle
+          ? 0.55 + 0.45 * (0.5 + 0.5 * math.sin(time * (1.4 + SeasonPainter.rnd(i, 8) * 1.6) + phase))
+          : 1.0;
+      canvas.save();
+      canvas.translate(p.dx, p.dy);
+      canvas.rotate((SeasonPainter.rnd(i, 7) - 0.5) * 0.5); // ampoules un peu de travers, comme une vraie guirlande
+      // Halo
+      canvas.drawCircle(
+        const Offset(0, 12),
+        11,
+        Paint()
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7)
+          ..color = color.withValues(alpha: 0.55 * glow),
+      );
+      // Douille
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: const Offset(0, 3), width: 5, height: 5),
+          const Radius.circular(1.2),
+        ),
+        Paint()..color = _wire,
+      );
+      // Ampoule (pointe vers le bas)
+      final bulb = Path()
+        ..moveTo(-4.5, 6)
+        ..quadraticBezierTo(-6.5, 13, 0, 20)
+        ..quadraticBezierTo(6.5, 13, 4.5, 6)
+        ..close();
+      canvas.drawPath(bulb, Paint()..color = Color.lerp(color.withValues(alpha: 0.55), color, glow)!);
+      // Reflet
+      canvas.drawOval(
+        Rect.fromCenter(center: const Offset(-1.8, 10), width: 2, height: 4.5),
+        Paint()..color = Colors.white.withValues(alpha: 0.65 * glow),
+      );
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(GarlandPainter old) => old.twinkle != twinkle;
+}
+
+/// Bonnet de Noël posé sur la photo du joueur (accueil). Rien hors de Noël.
+class SantaHat extends StatelessWidget {
+  final double size;
+  const SantaHat({super.key, this.size = 30});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<String>(
+      valueListenable: SeasonSetting.mode,
+      builder: (context, raw, _) => isChristmasShown(raw)
+          ? IgnorePointer(
+              child: ExcludeSemantics(
+                child: Transform.rotate(
+                  angle: -0.42,
+                  child: CustomPaint(size: Size(size, size * 0.9), painter: const _SantaHatPainter()),
+                ),
+              ),
+            )
+          : const SizedBox.shrink(),
+    );
+  }
+}
+
+class _SantaHatPainter extends CustomPainter {
+  const _SantaHatPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    final shadow = Paint()
+      ..color = Colors.black.withValues(alpha: 0.18)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
+    // Corps rouge, pointe retombant sur le côté
+    final body = Path()
+      ..moveTo(w * 0.08, h * 0.80)
+      ..quadraticBezierTo(w * 0.18, h * 0.18, w * 0.62, h * 0.10)
+      ..quadraticBezierTo(w * 0.92, h * 0.10, w * 0.95, h * 0.42)
+      ..quadraticBezierTo(w * 0.80, h * 0.30, w * 0.74, h * 0.40)
+      ..quadraticBezierTo(w * 0.88, h * 0.62, w * 0.92, h * 0.80)
+      ..close();
+    canvas.drawPath(body.shift(const Offset(0, 1.5)), shadow);
+    canvas.drawPath(body, Paint()..color = const Color(0xFFD62828));
+    canvas.drawPath(
+      Path()
+        ..moveTo(w * 0.30, h * 0.70)
+        ..quadraticBezierTo(w * 0.36, h * 0.32, w * 0.62, h * 0.18),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0xFF9E1B1B),
+    );
+    // Bordure de fourrure
+    final fur = RRect.fromRectAndRadius(Rect.fromLTWH(0, h * 0.70, w, h * 0.26), Radius.circular(h * 0.13));
+    canvas.drawRRect(fur.shift(const Offset(0, 1)), shadow);
+    canvas.drawRRect(fur, Paint()..color = Colors.white);
+    // Pompon
+    canvas.drawCircle(Offset(w * 0.95, h * 0.44), h * 0.13, shadow);
+    canvas.drawCircle(Offset(w * 0.95, h * 0.42), h * 0.13, Paint()..color = Colors.white);
+  }
+
+  @override
+  bool shouldRepaint(_SantaHatPainter old) => false;
 }

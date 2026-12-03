@@ -404,7 +404,7 @@ class _ClubsScreenState extends State<ClubsScreen>
   }
 
   void _navigateToClubDetail(ClubModel club) {
-    // Club OpenStreetMap : sa fiche (créneaux, météo, créer un match) ; club PadelUp : la fiche du serveur.
+    // Club OpenStreetMap : sa fiche (créneaux, créer un match) ; club PadelUp : la fiche du serveur.
     final zone = ZoneClub.isZoneId(club.id) ? ZoneClubService.instance.byId(club.id) : null;
     if (zone != null) {
       Navigator.of(context).push(

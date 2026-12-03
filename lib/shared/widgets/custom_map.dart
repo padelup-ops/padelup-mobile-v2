@@ -267,11 +267,13 @@ class _CustomMapState extends State<CustomMap> {
               myLocationButtonEnabled: false,
               zoomControlsEnabled: false,
               mapToolbarEnabled: false,
-              compassEnabled: true,
+              // Carte toujours le nord en haut et vue de dessus : ni rotation ni inclinaison au geste (à deux
+              // doigts, on la tournait sans le vouloir en zoomant).
+              compassEnabled: false,
               scrollGesturesEnabled: widget.enableInteraction,
               zoomGesturesEnabled: widget.enableInteraction,
-              rotateGesturesEnabled: widget.enableInteraction,
-              tiltGesturesEnabled: widget.enableInteraction,
+              rotateGesturesEnabled: false,
+              tiltGesturesEnabled: false,
               markers: _buildMarkers(),
               onMapCreated: (controller) {
                 _controller = controller;

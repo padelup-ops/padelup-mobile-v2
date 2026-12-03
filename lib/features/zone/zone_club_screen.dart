@@ -10,7 +10,6 @@ import '../../shared/widgets/app_snackbar.dart';
 import '../../shared/widgets/custom_map.dart';
 import '../booking/zone_slots_section.dart';
 import '../matches/presentation/create_match_screen.dart';
-import '../weather/play_weather.dart';
 import 'google_place_section.dart';
 import 'zone_clubs.dart';
 import 'zone_match.dart';
@@ -49,11 +48,6 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
                 _buildCreateMatch(),
                 // Avant les créneaux : ils se servent aussi du site du club lu chez Google.
                 GooglePlaceSection(club: club),
-                PlayWeatherSection(
-                  latitude: club.latitude,
-                  longitude: club.longitude,
-                  indoor: club.indoor > 0 && club.outdoor == 0,
-                ),
                 ZoneSlotsSection(club: club),
                 _buildSource(),
                 const SizedBox(height: 100),

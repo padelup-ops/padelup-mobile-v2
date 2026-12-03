@@ -530,6 +530,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Noël : guirlande lumineuse en haut de l'accueil (rien le reste de l'année).
+            const SeasonGarland(),
             _buildHeader(),
             // App de test : un nouveau build est sur TestFlight.
             const UpdateBanner(),
@@ -619,7 +621,11 @@ class _DashboardScreenState extends State<DashboardScreen>
       padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 16.0),
       child: Row(
         children: [
-          CircleAvatar(
+          // Noël : bonnet sur la photo du joueur.
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              CircleAvatar(
             radius: 24,
             backgroundColor: AppColors.primary,
             backgroundImage: _currentUser!.avatar != null && _currentUser!.avatar!.isNotEmpty
@@ -634,6 +640,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                     ),
                   )
                 : null,
+          ),
+              const Positioned(top: -17, left: -7, child: SantaHat(size: 32)),
+            ],
           ),
           const SizedBox(width: 14),
           Expanded(
