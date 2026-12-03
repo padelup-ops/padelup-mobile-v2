@@ -1,6 +1,7 @@
 import '../core/services/http_service.dart';
 import '../core/config/api_config.dart';
 import '../shared/models/club_model.dart';
+import '../shared/models/club_real_data.dart';
 import 'location_service.dart';
 
 class ClubService {
@@ -206,7 +207,11 @@ class ClubService {
       final List<dynamic> results = resultsRaw is List ? resultsRaw : [];
       final total = response['count'] is int ? response['count'] as int : results.length;
       final hasMore = response['next'] != null;
-      final clubs = results.map((json) => ClubModel.fromJson(json as Map<String, dynamic>)).toList();
+      var clubs = results.map((json) => ClubModel.fromJson(json as Map<String, dynamic>)).toList();
+      // « Les mieux notés » : seulement des notes venues d'avis de joueurs (pas de note saisie sans avis).
+      if (minRating != null) {
+        clubs = clubs.where((c) => (c.realRating ?? 0) >= minRating).toList();
+      }
 
       return {
         'clubs': clubs,

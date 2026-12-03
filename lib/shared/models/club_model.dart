@@ -17,6 +17,9 @@ class ClubModel {
   final bool isPartner;
   final double distance;
 
+  /// Nombre de terrains connu hors de PadelUp (OpenStreetMap), quand le club n'a pas de terrains sur le serveur.
+  final int knownCourts;
+
   ClubModel({
     required this.id,
     required this.name,
@@ -35,7 +38,30 @@ class ClubModel {
     required this.priceRange,
     this.isPartner = false,
     this.distance = 0.0,
+    this.knownCourts = 0,
   });
+
+  /// Copie à une autre distance (liste des clubs triée autour du joueur).
+  ClubModel withDistance(double km) => ClubModel(
+        id: id,
+        name: name,
+        address: address,
+        city: city,
+        latitude: latitude,
+        longitude: longitude,
+        images: images,
+        primaryPhoto: primaryPhoto,
+        rating: rating,
+        reviewCount: reviewCount,
+        courts: courts,
+        openingHours: openingHours,
+        amenities: amenities,
+        contact: contact,
+        priceRange: priceRange,
+        isPartner: isPartner,
+        distance: km,
+        knownCourts: knownCourts,
+      );
 
   factory ClubModel.fromJson(Map<String, dynamic> json) {
     // Handle the actual API response format

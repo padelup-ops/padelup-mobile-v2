@@ -122,6 +122,7 @@ class ZoneClub {
       priceRange: PriceRange(min: 0, max: 0, currency: 'EUR'),
       isPartner: false,
       distance: distanceKm,
+      knownCourts: courts,
     );
   }
 }

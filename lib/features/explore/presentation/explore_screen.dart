@@ -17,6 +17,7 @@ import '../../../services/location_service.dart';
 import '../../../shared/utils/fuzzy_search_utils.dart';
 import '../../clubs/presentation/club_detail_screen.dart';
 import '../../zone/zone_clubs.dart';
+import '../../../shared/models/club_real_data.dart';
 import '../../zone/zone_club_screen.dart';
 
 class ExploreScreen extends StatefulWidget {
@@ -627,6 +628,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   spacing: 12,
                   runSpacing: 6,
                   children: [
+                    if (club.realRating != null)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                       decoration: BoxDecoration(
@@ -639,7 +641,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           const Icon(Icons.star, size: 12, color: AppColors.black),
                           const SizedBox(width: 3),
                           Text(
-                            club.rating.toStringAsFixed(1),
+                            club.realRating!.toStringAsFixed(1),
                             style: AppTextStyles.labelSmall.copyWith(
                               color: AppColors.black,
                               fontWeight: FontWeight.bold,
@@ -663,6 +665,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           ),
                         ),
                       ),
+                    if (club.courtCountLabel != null)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
@@ -670,7 +673,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        '${club.courts.length} terrain${club.courts.length > 1 ? "s" : ""}',
+                        club.courtCountLabel!,
                         style: AppTextStyles.labelSmall.copyWith(
                           color: AppColors.textSecondary,
                           fontWeight: FontWeight.w600,

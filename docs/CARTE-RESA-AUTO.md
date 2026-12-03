@@ -35,6 +35,7 @@ configure`). L'app de test reçoit les fichiers Firebase chiffrés depuis le dé
 | Créer un match dans un club OpenStreetMap : bouton « Créer un match ici » sur la fiche du club. Le club est d'abord ajouté au serveur (`POST /clubs/from-osm/`, qui relit le lieu chez OpenStreetMap et renvoie le club s'il existe déjà), puis l'écran de création de match s'ouvre avec ce club. Le bouton est masqué tant que le serveur n'a pas cette route | `lib/features/zone/zone_match.dart`, `zone_club_screen.dart`, `create_match_screen.dart` (`initialClub`) |
 | Météo de jeu (reprise de PadelUp Neo) : sur chaque fiche club, les 12 prochaines heures avec un indice padel sur 100 (pluie, vent au-delà de 20 km/h, froid sous 10 °C, chaleur au-delà de 31 °C) et la meilleure fenêtre pour jouer dehors. Source : MET Norway (gratuit, usage commercial permis, CC BY 4.0), lue par le serveur PadelUp (`GET /weather/`) qui garde chaque prévision 3 h : les conditions de MET Norway interdisent aux apps mobiles de l'appeler directement. Le bloc ne s'affiche pas si le serveur ne répond pas | `lib/features/weather/play_weather.dart`, `club_detail_screen.dart`, `zone_club_screen.dart` |
 | Ambiance de saison (reprise de PadelUp Neo) : feuilles en automne, neige à Noël et en hiver, confettis au Nouvel An, pétales au printemps, éclats de soleil l'été, derrière le contenu de l'accueil. Réglage « Ambiance de saison » dans le profil : selon la date, une saison au choix, ou aucune. N'intercepte aucun geste, s'arrête hors de l'onglet Accueil, et se calme avec « Réduire les animations » | `lib/features/season/seasons.dart`, `dashboard_screen.dart`, `profile_screen.dart` |
+| Vraies données des clubs : une note s'affiche seulement si le club a des avis de joueurs, un prix seulement d'après les terrains saisis dans PadelUp, un nombre de terrains d'après le serveur ou OpenStreetMap. Sinon rien n'est affiché (plus de « 4.0 », « 25 €/h » ni « 0 terrain » par défaut). L'onglet Clubs montre aussi les clubs OpenStreetMap proches, triés par distance avec ceux du serveur, et relit la zone en direct une fois par ouverture | `lib/shared/models/club_real_data.dart`, `club_card.dart`, `clubs_screen.dart`, `club_detail_screen.dart`, `explore_screen.dart`, `dashboard_screen.dart` |
 
 ## Règles à garder
 
@@ -90,7 +91,9 @@ Ce qui ne marche pas dans l'app de test, et c'est normal :
    météo (`GET /weather/`) sont sur le serveur de test. Pour la production, le changement est prêt sous forme de patch
    pour le dépôt du backend, avec ses tests et sa migration : dépôt plie, `padelup/production/` (mode d'emploi dans le
    README). Avant de déployer : faire accepter les conditions de MET Norway par un responsable de PadelUp, et régler
-   `MET_USER_AGENT` (nom de l'app et contact de l'équipe).
+   `MET_USER_AGENT` (nom de l'app et contact de l'équipe). Le patch `0002-nettoyer-clubs.patch` ajoute la commande
+   `nettoyer_clubs`, qui retire de la base les notes sans avis et le prix par défaut des clubs sans terrain (aperçu
+   d'abord, `--apply` pour appliquer, rien n'est supprimé).
 4. **iOS 15 minimum :** fait dans ce dépôt (projet Xcode et Podfile), car Xcode 27 refuse les cibles plus anciennes.
 5. **Radar et remise à zéro des statistiques :** ils sont prévus pour une version suivante et ne font pas partie de cette
    branche.
@@ -98,8 +101,8 @@ Ce qui ne marche pas dans l'app de test, et c'est normal :
 ## Tests
 
 ```
-flutter test test/zone_clubs_test.dart test/overpass_test.dart test/booking_test.dart test/auto_rule_test.dart test/release_and_split_test.dart test/season_weather_test.dart
+flutter test test/club_real_data_test.dart test/zone_clubs_test.dart test/overpass_test.dart test/booking_test.dart test/auto_rule_test.dart test/release_and_split_test.dart test/season_weather_test.dart
 ```
 
-Les 31 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
+Les 34 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
 n'a pas été modifié.

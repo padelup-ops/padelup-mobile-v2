@@ -12,6 +12,8 @@ import '../../../services/location_service.dart';
 import '../../../shared/models/club_model.dart';
 import 'club_detail_screen.dart';
 import '../../explore/presentation/explore_screen.dart';
+import '../../zone/zone_club_screen.dart';
+import '../../zone/zone_clubs.dart';
 
 class ClubsScreen extends StatefulWidget {
   const ClubsScreen({super.key});
@@ -27,11 +29,13 @@ class _ClubsScreenState extends State<ClubsScreen>
   Timer? _searchDebounceTimer;
 
   List<ClubModel> _clubs = [];
+  List<ClubModel> _all = [];
+  int _shown = 0;
+  bool _liveRefreshed = false;
   bool _isLoading = true;
   bool _isLoadingMore = false;
   bool _hasMore = false;
-  int _currentPage = 1;
-  static const int _pageSize = 10;
+  static const int _pageSize = 20;
   Position? _userPosition;
 
   String _selectedFilter = 'Tous';
@@ -72,12 +76,14 @@ class _ClubsScreenState extends State<ClubsScreen>
     }
   }
 
+  /// Clubs de l'onglet : ceux du serveur PadelUp, plus les clubs de padel d'OpenStreetMap (embarqués dans l'app, puis
+  /// relus en direct par l'API Overpass autour du joueur), sans doublon (moins de 200 m), triés par distance. Les
+  /// filtres « Partenaires » et « Les mieux notés » ne gardent que les clubs PadelUp (partenariat, avis de joueurs).
   Future<void> _loadClubs({bool refresh = false}) async {
     if (!refresh && _isLoading && _clubs.isNotEmpty) return;
 
     setState(() {
       _isLoading = true;
-      _currentPage = 1;
     });
 
     try {
@@ -90,7 +96,7 @@ class _ClubsScreenState extends State<ClubsScreen>
 
       final result = await ClubService.instance.getClubsPaginated(
         page: 1,
-        pageSize: _pageSize,
+        pageSize: 100,
         search: search.isNotEmpty ? search : null,
         isPartner: isPartner,
         minRating: minRating,
@@ -98,20 +104,24 @@ class _ClubsScreenState extends State<ClubsScreen>
         lng: _userPosition?.longitude,
         maxDistanceKm: maxDistance,
       );
-
-      final List<ClubModel> fetched = result['clubs'] as List<ClubModel>;
-      final bool hasMore = result['hasMore'] as bool;
+      final List<ClubModel> server = result['clubs'] as List<ClubModel>;
+      final withZone = _selectedFilter == 'Tous' || _selectedFilter == 'À proximité';
+      final zone = withZone ? await _zoneClubs(search, server, maxDistance) : const <ClubModel>[];
 
       if (mounted) {
         setState(() {
-          _clubs = fetched;
-          _hasMore = hasMore;
+          _all = _sorted([...server, ...zone]);
+          _shown = _pageSize;
+          _clubs = _all.take(_shown).toList();
+          _hasMore = _shown < _all.length;
           _isLoading = false;
         });
       }
+      if (withZone && !_liveRefreshed) unawaited(_refreshLive());
     } catch (e) {
       if (mounted) {
         setState(() {
+          _all = [];
           _clubs = [];
           _hasMore = false;
           _isLoading = false;
@@ -120,54 +130,77 @@ class _ClubsScreenState extends State<ClubsScreen>
     }
   }
 
+  Future<List<ClubModel>> _zoneClubs(String search, List<ClubModel> server, double? maxDistance) async {
+    try {
+      await ZoneClubService.instance.load();
+      final q = _fold(search);
+      final pos = _userPosition;
+      final Iterable<(ZoneClub, double)> candidates = pos != null
+          ? ZoneClubService.instance.near(pos.latitude, pos.longitude,
+              radiusKm: maxDistance ?? (q.isEmpty ? 150 : 5000), limit: 100000)
+          : ZoneClubService.instance.all.map((z) => (z, 0.0));
+      final out = <ClubModel>[];
+      for (final (z, km) in candidates) {
+        if (q.isNotEmpty && !_fold('${z.displayName} ${z.city} ${z.street} ${z.postcode}').contains(q)) continue;
+        if (server.any((c) => ZoneClubService.duplicates(z, c))) continue;
+        out.add(z.toClubModel(distanceKm: km));
+        if (out.length >= 300) break;
+      }
+      return out;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Clubs ajoutés à OpenStreetMap depuis la construction de l'app : une fois par ouverture, la zone autour du joueur
+  /// est relue en direct (API Overpass) ; s'il y a du nouveau, la liste est recalculée.
+  Future<void> _refreshLive() async {
+    final pos = _userPosition;
+    if (pos == null) return;
+    _liveRefreshed = true;
+    try {
+      final added = await ZoneClubService.instance.refreshArea(
+        south: pos.latitude - 0.5,
+        west: pos.longitude - 0.7,
+        north: pos.latitude + 0.5,
+        east: pos.longitude + 0.7,
+      );
+      if (added > 0 && mounted) _loadClubs(refresh: true);
+    } catch (_) {}
+  }
+
+  List<ClubModel> _sorted(List<ClubModel> clubs) {
+    final pos = _userPosition;
+    if (pos == null) {
+      return clubs..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    }
+    final withKm = [
+      for (final c in clubs)
+        c.distance > 0
+            ? c
+            : c.withDistance(ZoneClubService.distanceKm(pos.latitude, pos.longitude, c.latitude, c.longitude)),
+    ];
+    return withKm..sort((a, b) => a.distance.compareTo(b.distance));
+  }
+
+  static String _fold(String s) {
+    const from = 'àâäáãåçéèêëíìîïñóòôöõúùûüýÿœæ';
+    const to = 'aaaaaaceeeeiiiinooooouuuuyyoa';
+    final b = StringBuffer();
+    for (final ch in s.toLowerCase().split('')) {
+      final i = from.indexOf(ch);
+      b.write(i >= 0 ? to[i] : ch);
+    }
+    return b.toString().trim();
+  }
+
   Future<void> _loadMoreClubs() async {
     if (_isLoadingMore || !_hasMore || _isLoading) return;
-
     setState(() {
-      _isLoadingMore = true;
+      _shown += _pageSize;
+      _clubs = _all.take(_shown).toList();
+      _hasMore = _shown < _all.length;
     });
-
-    try {
-      final nextPage = _currentPage + 1;
-      final search = _searchController.text.trim();
-      final bool? isPartner = _selectedFilter == 'Partenaires' ? true : null;
-      final double? minRating = _selectedFilter == 'Les mieux notés' ? 4.5 : null;
-      final double? maxDistance = _selectedFilter == 'À proximité' ? 150.0 : null;
-
-      final result = await ClubService.instance.getClubsPaginated(
-        page: nextPage,
-        pageSize: _pageSize,
-        search: search.isNotEmpty ? search : null,
-        isPartner: isPartner,
-        minRating: minRating,
-        lat: _userPosition?.latitude,
-        lng: _userPosition?.longitude,
-        maxDistanceKm: maxDistance,
-      );
-
-      final List<ClubModel> newClubs = result['clubs'] as List<ClubModel>;
-      final bool hasMore = result['hasMore'] as bool;
-
-      if (mounted) {
-        setState(() {
-          _currentPage = nextPage;
-          final existingIds = _clubs.map((c) => c.id).toSet();
-          for (final club in newClubs) {
-            if (!existingIds.contains(club.id)) {
-              _clubs.add(club);
-            }
-          }
-          _hasMore = hasMore;
-          _isLoadingMore = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoadingMore = false;
-        });
-      }
-    }
   }
 
   void _onSearchChanged(String query) {
@@ -420,6 +453,14 @@ class _ClubsScreenState extends State<ClubsScreen>
   }
 
   void _navigateToClubDetail(ClubModel club) {
+    // Club OpenStreetMap : sa fiche (créneaux, météo, créer un match) ; club PadelUp : la fiche du serveur.
+    final zone = ZoneClub.isZoneId(club.id) ? ZoneClubService.instance.byId(club.id) : null;
+    if (zone != null) {
+      Navigator.of(context).push(
+        MaterialPageRoute(builder: (context) => ZoneClubScreen(club: zone, distanceKm: club.distance > 0 ? club.distance : null)),
+      );
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => ClubDetailScreen(club: club),

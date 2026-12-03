@@ -39,6 +39,7 @@ import '../../../core/services/storage_service.dart';
 import '../../matches/widgets/shared_match_invite_sheet.dart';
 import 'widgets/dashboard_activities_section.dart';
 import '../../season/seasons.dart';
+import '../../../shared/models/club_real_data.dart';
 import '../../autobook/auto_screens.dart';
 import '../../update/update_checker.dart';
 
@@ -877,14 +878,9 @@ class _DashboardScreenState extends State<DashboardScreen>
       }
     }
 
-    // Dynamic price calculation strictly from DB price range or court prices
-    double minPrice = club.priceRange.min;
-    if (minPrice <= 0 && club.courts.isNotEmpty) {
-      final validCourtPrices = club.courts.map((c) => c.pricePerHour).where((p) => p > 0);
-      if (validCourtPrices.isNotEmpty) {
-        minPrice = validCourtPrices.reduce((a, b) => a < b ? a : b);
-      }
-    }
+    // Prix et note : seulement des données réelles (voir club_real_data.dart).
+    final double minPrice = club.realMinPrice ?? 0;
+    final double? rating = club.realRating;
 
     final currency = club.priceRange.currency.isNotEmpty ? club.priceRange.currency : 'EUR';
     final priceText = minPrice > 0
@@ -952,7 +948,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   // Rating Badge
-                  if (club.rating > 0)
+                  if (rating != null)
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
@@ -973,7 +969,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            club.rating.toStringAsFixed(1),
+                            rating.toStringAsFixed(1),
                             style: const TextStyle(
                               color: Colors.white,
                               fontSize: 11,

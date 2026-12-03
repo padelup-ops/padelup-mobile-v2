@@ -4,6 +4,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_shadows.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../models/club_model.dart';
+import '../models/club_real_data.dart';
 
 class ClubCard extends StatelessWidget {
   final ClubModel club;
@@ -36,7 +37,7 @@ class ClubCard extends StatelessWidget {
       courtBadgeText = 'Outdoor';
     } else {
       final hasIndoorAmenity = club.amenities.any(
-        (a) => a.toLowerCase().contains('indoor') || a.toLowerCase().contains('couvert'),
+        (a) => a.toLowerCase().contains('indoor') || a.toLowerCase().contains('couvert') || a.toLowerCase().contains('intérieur'),
       );
       final hasOutdoorAmenity = club.amenities.any(
         (a) => a.toLowerCase().contains('outdoor') || a.toLowerCase().contains('extérieur'),
@@ -56,7 +57,8 @@ class ClubCard extends StatelessWidget {
         : (club.city.isNotEmpty ? club.city : club.address);
 
     // Dynamic surface or court type
-    String surfaceText = '${club.courts.length} ${club.courts.length > 1 ? "terrains" : "terrain"}';
+    // Nombre de terrains réel (serveur, sinon OpenStreetMap) ; inconnu = ligne masquée.
+    String? surfaceText = club.courtCountLabel;
     IconData surfaceIcon = Symbols.sports_tennis_rounded;
 
     for (final court in club.courts) {
@@ -83,14 +85,9 @@ class ClubCard extends StatelessWidget {
       if (matched) break;
     }
 
-    // Dynamic price calculation
-    double minPrice = club.priceRange.min;
-    if (minPrice <= 0 && club.courts.isNotEmpty) {
-      final validPrices = club.courts.map((c) => c.pricePerHour).where((p) => p > 0);
-      if (validPrices.isNotEmpty) {
-        minPrice = validPrices.reduce((a, b) => a < b ? a : b);
-      }
-    }
+    // Prix et note : seulement des données réelles (voir club_real_data.dart).
+    final double minPrice = club.realMinPrice ?? 0;
+    final double? rating = club.realRating;
     final currency = club.priceRange.currency.isNotEmpty ? club.priceRange.currency : 'EUR';
 
     return Container(
@@ -218,6 +215,7 @@ class ClubCard extends StatelessWidget {
                       const SizedBox(height: 5),
 
                       // Surface / Court Type Row
+                      if (surfaceText != null)
                       Row(
                         children: [
                           Icon(
@@ -281,7 +279,7 @@ class ClubCard extends StatelessWidget {
                                     ),
                                   ),
                           ),
-                          if (club.rating > 0)
+                          if (rating != null)
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -292,7 +290,7 @@ class ClubCard extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 2),
                                 Text(
-                                  club.rating.toStringAsFixed(1),
+                                  rating.toStringAsFixed(1),
                                   style: const TextStyle(
                                     color: AppColors.textPrimary,
                                     fontSize: 12,

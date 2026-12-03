@@ -15,6 +15,7 @@ import 'booking_screen.dart';
 import '../../../shared/utils/profile_completion_guard.dart';
 import '../../../shared/widgets/app_snackbar.dart';
 import '../../weather/play_weather.dart';
+import '../../../shared/models/club_real_data.dart';
 
 class ClubDetailScreen extends StatefulWidget {
   final ClubModel club;
@@ -319,46 +320,57 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
     );
   }
 
+  /// Note et prix : seulement s'ils sont réels (avis de joueurs, prix des terrains du club) ; sinon rien.
   Widget _buildRatingAndReviews() {
+    final rating = widget.club.realRating;
+    final prices = widget.club.courts.map((c) => c.pricePerHour).where((p) => p > 0).toList();
+    final minPrice = widget.club.realMinPrice;
+    final maxPrice = prices.isNotEmpty ? prices.reduce(math.max) : minPrice;
+    if (rating == null && minPrice == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24.0),
       child: Row(
         children: [
-          Row(
-            children: List.generate(5, (index) {
-              return Icon(
-                index < widget.club.rating.floor()
-                    ? Icons.star
-                    : index < widget.club.rating
-                        ? Icons.star_half
-                        : Icons.star_border,
-                color: AppColors.warning,
-                size: 20,
-              );
-            }),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            '${widget.club.rating}',
-            style: AppTextStyles.h6.copyWith(
-              fontWeight: FontWeight.w600,
+          if (rating != null) ...[
+            Row(
+              children: List.generate(5, (index) {
+                return Icon(
+                  index < rating.floor()
+                      ? Icons.star
+                      : index < rating
+                          ? Icons.star_half
+                          : Icons.star_border,
+                  color: AppColors.warning,
+                  size: 20,
+                );
+              }),
             ),
-          ),
-          const SizedBox(width: 8),
-          Text(
-            '(${widget.club.reviewCount} avis)',
-            style: AppTextStyles.bodyMedium.copyWith(
-              color: AppColors.textSecondary,
+            const SizedBox(width: 8),
+            Text(
+              rating.toStringAsFixed(1),
+              style: AppTextStyles.h6.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
+            const SizedBox(width: 8),
+            Text(
+              '(${widget.club.reviewCount} avis)',
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ],
           const Spacer(),
-          Text(
-            '€${widget.club.priceRange.min.toInt()}-${widget.club.priceRange.max.toInt()}/hr',
-            style: AppTextStyles.h6.copyWith(
-              color: AppColors.primaryBlue,
-              fontWeight: FontWeight.w600,
+          if (minPrice != null)
+            Text(
+              maxPrice != null && maxPrice > minPrice
+                  ? '€${minPrice.toInt()}-${maxPrice.toInt()}/h'
+                  : '€${minPrice.toInt()}/h',
+              style: AppTextStyles.h6.copyWith(
+                color: AppColors.primaryBlue,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -712,9 +724,9 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
   }
 
   Widget _buildBookingFAB() {
-    final priceStr = widget.club.priceRange.min > 0
-        ? '€${widget.club.priceRange.min.toStringAsFixed(0)}'
-        : '€35';
+    // Prix réel des terrains du club, sinon aucun prix (plus de valeur inventée).
+    final realPrice = widget.club.realMinPrice;
+    final priceStr = realPrice != null ? '€${realPrice.toStringAsFixed(0)}' : null;
 
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -727,6 +739,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
       child: Row(
         children: [
           const SizedBox(width: 8),
+          if (priceStr != null)
           Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
