@@ -34,10 +34,14 @@ class ClubLinks {
   static const _key = 'zone.clubLinks.v1';
   static const _rejectedKey = 'zone.playtomicRejected.v1';
   static const _missKey = 'zone.linkMiss.v1';
+  static const _ptMissKey = 'zone.playtomicMiss.v1';
+  static const _ptBlockedKey = 'zone.playtomicBlocked.v1';
 
   Map<String, ClubLink>? _links;
   Map<String, List<String>> _rejected = {};
   Map<String, int> _miss = {};
+  Map<String, int> _ptMiss = {};
+  int _ptBlocked = 0;
 
   Future<void> _load() async {
     if (_links != null) return;
@@ -57,6 +61,9 @@ class ClubLinks {
     }
     final miss = prefs.getString(_missKey);
     if (miss != null) _miss = (jsonDecode(miss) as Map).map((k, v) => MapEntry(k.toString(), (v as num).toInt()));
+    final ptMiss = prefs.getString(_ptMissKey);
+    if (ptMiss != null) _ptMiss = (jsonDecode(ptMiss) as Map).map((k, v) => MapEntry(k.toString(), (v as num).toInt()));
+    _ptBlocked = prefs.getInt(_ptBlockedKey) ?? 0;
   }
 
   Future<void> _save() async {
@@ -64,6 +71,8 @@ class ClubLinks {
     await prefs.setString(_key, jsonEncode(_links!.map((k, v) => MapEntry(k, v.toJson()))));
     await prefs.setString(_rejectedKey, jsonEncode(_rejected));
     await prefs.setString(_missKey, jsonEncode(_miss));
+    await prefs.setString(_ptMissKey, jsonEncode(_ptMiss));
+    await prefs.setInt(_ptBlockedKey, _ptBlocked);
   }
 
   /// Tous les liens retrouvés sur ce téléphone (club → lien).
@@ -81,7 +90,45 @@ class ClubLinks {
     await _load();
     _links![clubId] = link;
     _miss.remove(clubId);
+    _ptMiss.remove(clubId);
     await _save();
+  }
+
+  // ── Recherche des clubs de la carte sur Playtomic (onglet Playtomic) ───────────────────────────────────────────
+
+  static const _ptRetry = Duration(days: 7);
+  static const _ptPause = Duration(hours: 24);
+
+  /// Playtomic a refusé une recherche (403/429) il y a moins de 24 h : on ne lui demande plus rien d'ici là.
+  Future<bool> playtomicPaused() async {
+    await _load();
+    return DateTime.now().millisecondsSinceEpoch - _ptBlocked < _ptPause.inMilliseconds;
+  }
+
+  Future<void> playtomicBlocked() async {
+    await _load();
+    _ptBlocked = DateTime.now().millisecondsSinceEpoch;
+    await _save();
+  }
+
+  /// Ce club peut-il être cherché sur Playtomic ? Pas s'il est déjà relié, ni s'il n'y a pas été trouvé cette semaine.
+  Future<bool> playtomicToSearch(String clubId) async {
+    await _load();
+    if (_links!.containsKey(clubId)) return false;
+    final last = _ptMiss[clubId];
+    return last == null || DateTime.now().millisecondsSinceEpoch - last >= _ptRetry.inMilliseconds;
+  }
+
+  Future<void> playtomicMiss(String clubId) async {
+    await _load();
+    _ptMiss[clubId] = DateTime.now().millisecondsSinceEpoch;
+    await _save();
+  }
+
+  /// Les clubs Playtomic écartés pour ce club (homonymes à l'étranger).
+  Future<Set<String>> rejectedFor(String clubId) async {
+    await _load();
+    return (_rejected[clubId] ?? const []).toSet();
   }
 
   /// Lien faux (club homonyme à l'étranger, repéré à la monnaie des prix) : retiré et plus jamais proposé.
@@ -127,6 +174,7 @@ class ClubLinks {
       await set(club.id, l);
       return l;
     }
+    if (await playtomicPaused()) return null; // Playtomic a refusé récemment : pas de conclusion, on réessaiera
     try {
       final p = await PlaytomicApi.match(club, rejected: (_rejected[club.id] ?? const []).toSet());
       if (p != null) {
@@ -135,6 +183,7 @@ class ClubLinks {
         return l;
       }
     } on ProviderBlocked {
+      await playtomicBlocked();
       return null; // pas de conclusion : on réessaiera
     }
     _miss[club.id] = DateTime.now().millisecondsSinceEpoch;
