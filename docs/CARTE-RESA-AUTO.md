@@ -23,7 +23,7 @@ configure`). L'app de test reçoit les fichiers Firebase chiffrés depuis le dé
 | Fonction | Où |
 |---|---|
 | Adresse du serveur choisie à la compilation (`--dart-define=PADELUP_API=…`, production par défaut) | `lib/core/config/api_config.dart` |
-| Carte (Google Maps gardée) : les clubs du serveur, plus tous les clubs de padel d'OpenStreetMap (ODbL) et, en France, les installations du Recensement des équipements sportifs (ministère des Sports, Licence Ouverte 2.0) absentes d'OSM (environ 280 de plus, ajoutées au fichier embarqué à chaque build ; la fiche du club cite sa source), en pastilles blanches, avec une fiche par club. 5 335 clubs de la zone sont embarqués (affichage immédiat, hors ligne), puis la zone affichée est relue en direct par l'API publique Overpass (3 serveurs, au plus toutes les 10 min par zone). Un club présent des deux côtés (moins de 200 m) ne s'affiche qu'une fois | `lib/features/zone/`, `assets/data/clubs-zone.json`, `explore_screen.dart`, `custom_map.dart` |
+| Carte (Google Maps gardée) : les clubs du serveur, plus tous les clubs de padel d'OpenStreetMap (ODbL) et, en France, les clubs absents d'OSM repérés dans deux sources ouvertes (Licence Ouverte 2.0) : le Recensement des équipements sportifs (ministère des Sports, environ 280 installations) et le répertoire Sirene de l'INSEE (environ 80 centres de padel exploités par une société, à l'adresse de l'établissement ; jamais un siège en ville ni une adresse de logement). En France : 903 clubs au lieu de 545. Ils sont ajoutés au fichier embarqué à chaque build et la fiche du club cite sa source, en pastilles blanches, avec une fiche par club. 5 335 clubs de la zone sont embarqués (affichage immédiat, hors ligne), puis la zone affichée est relue en direct par l'API publique Overpass (3 serveurs, au plus toutes les 10 min par zone). Un club présent des deux côtés (moins de 200 m) ne s'affiche qu'une fois | `lib/features/zone/`, `assets/data/clubs-zone.json`, `explore_screen.dart`, `custom_map.dart` |
 | Créneaux libres d'un club (Playtomic ou Anybuddy, lus depuis le téléphone) | `lib/features/booking/` |
 | Réservation : la page de la plateforme est préparée jusqu'au paiement, et le joueur paie lui-même | `booking_flow_screen.dart`, `assistant_js.dart` |
 | Réservation auto : règles (club, jours, moment, durée), surveillance, notifications. Carte sur l'accueil, entrée dans le profil | `lib/features/autobook/` |
@@ -104,5 +104,5 @@ Ce qui ne marche pas dans l'app de test, et c'est normal :
 flutter test test/nearby_clubs_test.dart test/club_real_data_test.dart test/zone_clubs_test.dart test/overpass_test.dart test/booking_test.dart test/auto_rule_test.dart test/release_and_split_test.dart test/season_weather_test.dart
 ```
 
-Les 38 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
+Les 39 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
 n'a pas été modifié.

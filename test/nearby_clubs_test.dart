@@ -57,4 +57,16 @@ void main() {
         '{"fields":["id","name","lat","lon","courts","city"],"clubs":[["res/I595080012","Footsal Roncq",50.75,3.12,2,"Roncq"]]}');
     expect(compact.single.fromRecensement, isTrue);
   });
+
+  test('répertoire Sirene : source affichée, remplacé par le club OpenStreetMap du même lieu', () {
+    const sirene = ZoneClub(osmId: 'sirene/91161385900022', name: 'Padel Campus Arena', latitude: 50.4776, longitude: 2.9292,
+        city: 'Carvin', street: '795 Route de Lens');
+    const osm = ZoneClub(osmId: 'way/43', name: '', latitude: 50.4778, longitude: 2.9290, courts: 6);
+    expect((sirene.fromSirene, sirene.fromOpenDataFr, sirene.fromRecensement), (true, true, false));
+    expect(sirene.id, 'osm:sirene/91161385900022');
+    expect(sirene.sourceNotice, contains('répertoire Sirene'));
+    expect(osm.fromOpenDataFr, isFalse);
+    final merged = sirene.mergedWith(osm, takeId: true);
+    expect((merged.osmId, merged.name, merged.street, merged.courts), ('way/43', 'Padel Campus Arena', '795 Route de Lens', 6));
+  });
 }
