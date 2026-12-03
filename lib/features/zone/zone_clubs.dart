@@ -75,13 +75,22 @@ class ZoneClub {
   /// Club remplacé par le club OpenStreetMap du même lieu dès qu'OSM le connaît.
   bool get replaceableByOsm => fromOpenDataFr || fromGoogle;
 
+  /// Le nom parle de padel (« Padel Station », « Tennis Padel Club »…).
+  static bool namesPadel(String name) => RegExp(r'p[aá]d+e?l|paddle', caseSensitive: false).hasMatch(name);
+
+  /// Club trouvé par Google dont le nom ne parle pas de padel (souvent un club de tennis) : Google le relie au padel,
+  /// mais rien ne garantit qu'il y ait des terrains.
+  bool get padelUnconfirmed => fromGoogle && !namesPadel(name);
+
   /// Mention de la source, sur la fiche du club.
   String get sourceNotice => fromRecensement
       ? 'Club repéré dans le Recensement des équipements sportifs (ministère des Sports, Licence Ouverte 2.0).'
       : fromSirene
           ? 'Club repéré dans le répertoire Sirene (INSEE, Licence Ouverte 2.0), à l\'adresse déclarée par l\'exploitant.'
           : fromGoogle
-              ? 'Club trouvé sur Google Maps.'
+              ? (padelUnconfirmed
+                  ? 'Club trouvé sur Google Maps. Le padel n\'y est pas confirmé : renseigne-toi auprès du club.'
+                  : 'Club trouvé sur Google Maps.')
               : 'Club repéré sur OpenStreetMap (© contributeurs OpenStreetMap, ODbL).';
 
   /// Les infos lues en direct sur OpenStreetMap complètent celles du fichier embarqué, sans effacer ce qui manque.

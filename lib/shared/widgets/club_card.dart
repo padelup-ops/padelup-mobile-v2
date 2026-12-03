@@ -5,6 +5,7 @@ import '../../core/theme/app_shadows.dart';
 import '../../core/theme/app_text_styles.dart';
 import '../models/club_model.dart';
 import '../models/club_real_data.dart';
+import '../../features/zone/zone_clubs.dart';
 
 class ClubCard extends StatelessWidget {
   final ClubModel club;
@@ -272,7 +273,11 @@ class ClubCard extends StatelessWidget {
                                   )
                                 : Text(
                                     // Club trouvé par Google Maps : la source est citée (conditions de Google).
-                                    club.id.startsWith('osm:google/') ? 'Trouvé sur Google Maps' : 'Tarif sur demande',
+                                    !club.id.startsWith('osm:google/')
+                                        ? 'Tarif sur demande'
+                                        : ZoneClub.namesPadel(club.name)
+                                            ? 'Trouvé sur Google Maps'
+                                            : 'Google Maps · padel à confirmer',
                                     style: TextStyle(
                                       color: AppColors.textSecondary,
                                       fontSize: 12.5,

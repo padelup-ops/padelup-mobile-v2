@@ -82,4 +82,18 @@ void main() {
     expect(g.fromGoogle, isTrue);
     expect(const ZoneClub(osmId: 'way/2', name: 'Y', latitude: 1, longitude: 1).fromGoogle, isFalse);
   });
+
+  test('club Google dont le nom ne parle pas de padel : « padel à confirmer »', () {
+    for (final n in ['Padel Station', '4PADEL Annemasse', 'Tennis Padel Crans VD', 'Club de pádel', 'Paddle Club']) {
+      expect(ZoneClub.namesPadel(n), isTrue, reason: n);
+    }
+    for (final n in ['Tennis Club de Gex', 'Pickleball Pays de Gex', 'Le Shaft']) {
+      expect(ZoneClub.namesPadel(n), isFalse, reason: n);
+    }
+    const tennis = ZoneClub(osmId: 'google/ChIJx0000002', name: 'Tennis Club de Gex', latitude: 46.3, longitude: 6.05);
+    expect(tennis.padelUnconfirmed, isTrue);
+    expect(tennis.sourceNotice, contains('pas confirmé'));
+    const osm = ZoneClub(osmId: 'way/3', name: 'Tennis Club de Gex', latitude: 46.3, longitude: 6.05);
+    expect(osm.padelUnconfirmed, isFalse); // OpenStreetMap : terrains de padel cartographiés
+  });
 }
