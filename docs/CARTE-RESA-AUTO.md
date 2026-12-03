@@ -104,7 +104,7 @@ Ce qui ne marche pas dans l'app de test, et c'est normal :
 flutter test test/nearby_clubs_test.dart test/club_real_data_test.dart test/zone_clubs_test.dart test/overpass_test.dart test/booking_test.dart test/auto_rule_test.dart test/release_and_split_test.dart test/season_weather_test.dart
 ```
 
-Les 45 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
+Les 46 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
 n'a pas été modifié.
 
 ### Recherche et rapidité (carte « Explorer les Clubs », onglet Clubs, choix du club d'un match)
@@ -122,6 +122,10 @@ n'a pas été modifié.
   Maps connaît (souvent les clubs privés réservables sur Playtomic ou Anybuddy) s'ajoutent aux autres, avec la mention
   « Trouvé sur Google Maps ». Ils restent en mémoire le temps de la session : les conditions de Google interdisent de
   garder ses données (seul l'identifiant du lieu est gardé sur le téléphone). On ne peut pas encore y créer de match.
+  Google relie aussi au padel des clubs de tennis sans garantir qu'ils ont des pistes : quand le nom ne parle pas de
+  padel, la carte affiche « Google Maps · padel à confirmer » (le serveur écarte déjà les lieux d'un autre sport :
+  pickleball, squash, badminton…). Autour de Saint-Genis-Pouilly, par exemple, Google ajoute une quinzaine de vrais
+  clubs de padel (Genève, Meyrin, Vernier, Annemasse…).
 - **Fiche club** : « Sur Google Maps » avec les photos (et leurs auteurs), la note et le nombre d'avis Google, ouvert
   maintenant, les horaires, et les liens qui manquent (téléphone, site, Google Maps). Quand le site du club mène à sa
   page Playtomic ou Anybuddy, les créneaux s'en servent directement.
