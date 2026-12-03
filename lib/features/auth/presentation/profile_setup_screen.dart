@@ -7,7 +7,9 @@ import '../../../core/constants/app_constants.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../shared/widgets/custom_text_field.dart';
 import '../../../services/auth_service.dart';
-import 'level_assessment_screen.dart';
+import '../../../shared/widgets/app_snackbar.dart';
+import '../../../core/constants/app_messages.dart';
+import 'handedness_selection_screen.dart';
 
 class ProfileSetupScreen extends StatefulWidget {
   final String name;
@@ -92,20 +94,19 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>
         });
 
         if (result['success'] == true) {
-          // Profile setup successful, navigate to level assessment
+          // Profile setup successful, navigate to handedness selection
           Navigator.of(context).pushAndRemoveUntil(
             MaterialPageRoute(
-              builder: (context) => const LevelAssessmentScreen(isFromProfile: false),
+              builder: (context) => const HandednessSelectionScreen(isFromProfile: false),
             ),
             (route) => false,
           );
         } else {
           // Show error message
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(result['message'] ?? 'Échec de la configuration du profil'),
-              backgroundColor: AppColors.error,
-            ),
+          AppSnackBar.error(
+            context,
+            result['message'] ??
+                "Impossible d'enregistrer votre profil. Veuillez réessayer.",
           );
         }
       }
@@ -115,10 +116,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>
           _isLoading = false;
         });
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Erreur : ${e.toString()}'),
-            backgroundColor: AppColors.error,
+        AppSnackBar.error(
+          context,
+          AppMessages.fromException(
+            e,
+            "Impossible d'enregistrer votre profil. Veuillez réessayer.",
           ),
         );
       }
@@ -260,7 +262,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>
           ),
           validator: (value) {
             if (value == null || value.isEmpty) {
-              return 'Veuillez entrer votre localisation';
+              return 'Veuillez indiquer votre localisation.';
             }
             return null;
           },
@@ -299,10 +301,10 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>
       text: 'Passer pour le moment',
       type: ButtonType.text,
       onPressed: () {
-        // Skip profile setup and go directly to level assessment
+        // Skip profile setup and go directly to handedness selection
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(
-            builder: (context) => const LevelAssessmentScreen(isFromProfile: false),
+            builder: (context) => const HandednessSelectionScreen(isFromProfile: false),
           ),
           (route) => false,
         );

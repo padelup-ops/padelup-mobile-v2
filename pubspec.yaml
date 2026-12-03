@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 1.0.7+15
 
 environment:
   sdk: ^3.8.1
@@ -33,16 +33,16 @@ dependencies:
 
   # UI & Design
   cupertino_icons: ^1.0.8
+  material_symbols_icons: ^4.2960.0
   google_fonts: ^6.2.1
   flutter_svg: ^2.0.10
   cached_network_image: ^3.3.1
   shimmer: ^3.0.0
   
   # Maps & Location
-  flutter_map: ^7.0.2
-  latlong2: ^0.9.1
+  google_maps_flutter: ^2.10.0
   geolocator: ^12.0.0
-  geocoding: ^3.0.0
+  geocoding: ^4.0.0
   
   # State Management & Architecture
   provider: ^6.1.2
@@ -56,26 +56,44 @@ dependencies:
   http: ^1.2.0
   shared_preferences: ^2.3.3
   flutter_secure_storage: ^9.2.2
+  firebase_core: ^3.1.0
+  firebase_crashlytics: ^4.0.0
+  firebase_analytics: ^11.0.0
+  firebase_remote_config: ^5.0.0
+  firebase_messaging: ^15.0.0
+  package_info_plus: ^8.0.0
+  google_sign_in: ^6.2.1
+  sign_in_with_apple: ^8.2.0
   
   # Utils
   intl: ^0.20.1
   image_picker: ^1.0.8
   flutter_rating_bar: ^4.0.1
   url_launcher: ^6.3.1
+  device_preview: ^3.0.0
   
   # UI Components
   flutter_staggered_grid_view: ^0.7.0
   smooth_page_indicator: ^1.2.0
   flutter_slidable: ^3.1.1
-  flutter_inappwebview: ^6.1.5
-  flutter_local_notifications: ^23.0.4
-  timezone: ^0.11.2
-  share_plus: ^12.0.2
-  package_info_plus: ^9.0.1
+  video_player: ^2.11.1
+  app_links: ^7.2.2
+
+# TEMPORARY: device_preview 3.0.0 doesn't compile on Flutter >= 3.50 (missing
+# PlatformDispatcher.resetInternalState). Pinned to the fix from upstream PR
+# https://github.com/aloisdeniel/flutter_device_preview/pull/301
+# Remove this block once device_preview > 3.0.0 is published on pub.dev.
+dependency_overrides:
+  device_preview:
+    git:
+      url: https://github.com/aloisdeniel/flutter_device_preview.git
+      path: device_preview
+      ref: 6bfb56bd155288928aebf863e7f67b5dc27411cb
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_launcher_icons: ^0.13.1
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
@@ -89,7 +107,6 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
-
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
   # the material Icons class.
@@ -100,8 +117,7 @@ flutter:
     - assets/images/
     - assets/icons/
     - assets/logos/
-    # Clubs de padel de la zone (OpenStreetMap, ODbL) : France, Belgique, Suisse, pays frontaliers, Maghreb
-    - assets/data/
+    - assets/videos/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
@@ -128,3 +144,12 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+flutter_launcher_icons:
+  android: "launcher_icon"
+  ios: true
+  image_path: "assets/icons/app_icon_master.png"
+  min_sdk_android: 21
+  remove_alpha_ios: true
+  adaptive_icon_background: "#FFFFFF"
+  adaptive_icon_foreground: "assets/icons/adaptive_foreground.png"

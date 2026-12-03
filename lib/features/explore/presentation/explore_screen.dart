@@ -1,16 +1,20 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/custom_map.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../shared/models/club_model.dart';
+import '../../../shared/widgets/club_card.dart';
 import '../../../services/club_service.dart';
+import '../../../services/saved_clubs_service.dart';
 import '../../../services/location_service.dart';
+import '../../../shared/utils/fuzzy_search_utils.dart';
 import '../../clubs/presentation/club_detail_screen.dart';
-import '../../zone/zone_clubs.dart';
-import '../../zone/zone_club_screen.dart';
 
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key});
@@ -20,124 +24,209 @@ class ExploreScreen extends StatefulWidget {
 }
 
 class _ExploreScreenState extends State<ExploreScreen> {
-  List<ClubModel> _nearbyClubs = [];
+  // Deduplicated map of loaded clubs (key: club.id)
+  final Map<String, ClubModel> _loadedClubsMap = {};
   ClubModel? _selectedClub;
   bool _isLoading = true;
+  bool _isFetchingArea = false;
   String _currentFilter = 'all';
-  LatLng _mapCenter = LatLng(40.4168, -3.7038); // Default to Madrid
-  double _mapZoom = 12.0;
+
+  // Map camera state
+  LatLng _mapCenter = LatLng(36.1911, 5.4137); // Default to Setif / Algeria
+  LatLng? _lastFetchedCenter;
+  double _mapZoom = 11.0;
+  bool _showSearchThisAreaButton = false;
+
+  // Debounce timer for camera movements
+  Timer? _cameraDebounceTimer;
 
   @override
   void initState() {
     super.initState();
-    _loadNearbyClubs();
+    _initializeLocationAndClubs();
   }
 
-  Future<void> _loadNearbyClubs() async {
+  @override
+  void dispose() {
+    _cameraDebounceTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _initializeLocationAndClubs() async {
     setState(() {
       _isLoading = true;
     });
 
     try {
-      // Try to get user's current location
       final position = await LocationService.instance.getCurrentLocation();
-
-      List<ClubModel> clubs;
       if (position != null) {
-        // Update map center to user's location
-        setState(() {
-          _mapCenter = LatLng(position.latitude, position.longitude);
-        });
-
-        // Get nearby clubs based on user location
-        clubs = await ClubService.instance.getNearbyClubs(
-          maxDistanceKm: 500, // Increased to show more clubs on the map
-          limit: 100,
-        );
-      } else {
-        // Fall back to all clubs if location not available
-        clubs = await ClubService.instance.getAllClubs();
+        _mapCenter = LatLng(position.latitude, position.longitude);
       }
+    } catch (_) {
+      // Keep default center
+    }
 
-      final merged = await _withZoneClubs(clubs);
+    await _fetchClubsForCenter(_mapCenter, maxDistanceKm: 100);
+
+    if (mounted) {
       setState(() {
-        _nearbyClubs = merged;
-        _isLoading = false;
-      });
-    } catch (e) {
-      // If there's an error, try to get all clubs
-      final clubs = await ClubService.instance.getAllClubs();
-      final merged = await _withZoneClubs(clubs);
-      setState(() {
-        _nearbyClubs = merged;
         _isLoading = false;
       });
     }
   }
 
-  /// Ajoute les clubs de padel de la zone (OpenStreetMap) autour du centre de la carte, sans doublon avec les clubs
-  /// du serveur (moins de 200 m).
-  Future<List<ClubModel>> _withZoneClubs(List<ClubModel> serverClubs) async {
-    await ZoneClubService.instance.load();
-    final zone = ZoneClubService.instance.near(_mapCenter.latitude, _mapCenter.longitude, radiusKm: 60, limit: 300);
-    final extra = zone
-        .where((z) => !serverClubs.any((c) => ZoneClubService.duplicates(z.$1, c)))
-        .map((z) => z.$1.toClubModel(distanceKm: z.$2));
-    return [...serverClubs, ...extra];
+  /// Fetch clubs around a specific coordinate with pagination/limit
+  Future<void> _fetchClubsForCenter(LatLng center, {double maxDistanceKm = 80}) async {
+    if (_isFetchingArea && !_isLoading) return;
+
+    setState(() {
+      _isFetchingArea = true;
+      _showSearchThisAreaButton = false;
+    });
+
+    try {
+      final clubs = await ClubService.instance.getClubsInArea(
+        lat: center.latitude,
+        lng: center.longitude,
+        maxDistanceKm: maxDistanceKm,
+        pageSize: 40,
+      );
+
+      if (mounted) {
+        setState(() {
+          for (final club in clubs) {
+            _loadedClubsMap[club.id] = club;
+          }
+          _lastFetchedCenter = center;
+          _isFetchingArea = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isFetchingArea = false;
+        });
+      }
+    }
   }
 
-  /// Fiche du club : celle de l'app pour un club du serveur, la fiche « zone » pour un club OpenStreetMap.
-  void _openClub(ClubModel club) {
-    final zone = ZoneClub.isZoneId(club.id) ? ZoneClubService.instance.byId(club.id) : null;
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => zone != null
-            ? ZoneClubScreen(club: zone, distanceKm: club.distance > 0 ? club.distance : null)
-            : ClubDetailScreen(club: club),
-      ),
-    );
+  void _onCameraChanged(LatLng center, double zoom, LatLngBounds? bounds) {
+    _mapCenter = center;
+    _mapZoom = zoom;
+
+    // Check if camera moved significantly (> 15km) from last fetched center
+    if (_lastFetchedCenter != null) {
+      final distanceKm = Geolocator.distanceBetween(
+        _lastFetchedCenter!.latitude,
+        _lastFetchedCenter!.longitude,
+        center.latitude,
+        center.longitude,
+      ) / 1000.0;
+
+      if (distanceKm > 15 && !_showSearchThisAreaButton) {
+        setState(() {
+          _showSearchThisAreaButton = true;
+        });
+      }
+    } else {
+      setState(() {
+        _showSearchThisAreaButton = true;
+      });
+    }
   }
+
+  void _searchThisArea() {
+    double radius = 50;
+    if (_mapZoom <= 6) {
+      radius = 400;
+    } else if (_mapZoom <= 9) {
+      radius = 150;
+    } else if (_mapZoom <= 12) {
+      radius = 60;
+    } else {
+      radius = 30;
+    }
+
+    _fetchClubsForCenter(_mapCenter, maxDistanceKm: radius);
+  }
+
+  List<ClubModel> get _allClubsList => _loadedClubsMap.values.toList();
 
   List<ClubModel> get _filteredClubs {
+    final clubs = _allClubsList;
     switch (_currentFilter) {
-      case 'available':
-        // Show clubs that have at least one available court
-        return _nearbyClubs
-            .where((club) => club.courts.any((court) => court.isAvailable))
-            .toList();
+      case 'partner':
+        return clubs.where((club) => club.isPartner).toList();
       case 'indoor':
-        return _nearbyClubs
-            .where((club) => club.courts.any((court) => court.isIndoor) || club.amenities.contains('Intérieur'))
+        return clubs
+            .where((club) => club.courts.any((court) => court.isIndoor))
             .toList();
       case 'outdoor':
-        return _nearbyClubs
-            .where((club) => club.courts.any((court) => !court.isIndoor) || club.amenities.contains('Extérieur'))
+        return clubs
+            .where((club) => club.courts.any((court) => !court.isIndoor))
             .toList();
+      case 'available':
+        return clubs
+            .where((club) => club.courts.any((court) => court.isAvailable))
+            .toList();
+      case 'all':
       default:
-        return _nearbyClubs;
+        return clubs;
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final filteredClubs = _filteredClubs;
+    // Height covered at the bottom: the dashboard's floating nav bar (reported
+    // as bottom padding via extendBody), or the system safe area when this
+    // screen is opened on its own. Bottom overlays sit above it.
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: Text('Explorer les Terrains', style: AppTextStyles.h5),
+        title: Text('Explorer les Clubs', style: AppTextStyles.h5),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        actions: [],
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.search, color: AppColors.primaryBlue),
+            tooltip: 'Rechercher un club ou une ville',
+            onPressed: _showSearchDialog,
+          ),
+          IconButton(
+            icon: const Icon(Icons.refresh, color: AppColors.primaryBlue),
+            tooltip: 'Rafraîchir les clubs',
+            onPressed: () => _fetchClubsForCenter(_mapCenter),
+          ),
+        ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(color: AppColors.primaryBlue),
+                  SizedBox(height: 16),
+                  Text('Chargement de la carte et des clubs...'),
+                ],
+              ),
+            )
           : Stack(
               children: [
                 // Main map
                 CustomMap(
-                  clubs: _filteredClubs,
+                  clubs: filteredClubs,
                   center: _mapCenter,
                   zoom: _mapZoom,
+                  minZoom: 3.0,
+                  maxZoom: 19.0,
                   height: double.infinity,
+                  // Keep Google's logo, the map controls and the camera focus
+                  // clear of the filter chips (top) and the nav bar (bottom).
+                  mapPadding: EdgeInsets.only(top: 56, bottom: bottomInset),
+                  onCameraChanged: _onCameraChanged,
                   onClubTapped: (club) {
                     setState(() {
                       _selectedClub = club;
@@ -145,36 +234,160 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   },
                 ),
 
-                // Filter chips
+                // Top Controls: Filter Chips
                 Positioned(
-                  top: 16,
-                  left: 16,
-                  right: 16,
+                  top: 12,
+                  left: 12,
+                  right: 12,
                   child: _buildFilterChips(),
                 ),
 
-                // Selected club bottom sheet
+                // "Search this area" floating pill button
+                if (_showSearchThisAreaButton)
+                  Positioned(
+                    top: 66,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: GestureDetector(
+                        onTap: _searchThisArea,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryBlue,
+                            borderRadius: BorderRadius.circular(25),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primaryBlue.withValues(alpha: 0.35),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.refresh,
+                                color: Colors.white,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Rechercher dans cette zone',
+                                style: AppTextStyles.labelMedium.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // Area fetching loader indicator
+                if (_isFetchingArea)
+                  Positioned(
+                    top: 66,
+                    left: 0,
+                    right: 0,
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.1),
+                              blurRadius: 6,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(
+                              width: 14,
+                              height: 14,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.primaryBlue,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Chargement des clubs...',
+                              style: AppTextStyles.labelSmall.copyWith(
+                                color: AppColors.primaryBlue,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                // Clubs count badge
+                Positioned(
+                  bottom: (_selectedClub != null ? 220 : 16) + bottomInset,
+                  left: 16,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface.withValues(alpha: 0.95),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.border),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.08),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.sports_tennis,
+                          size: 15,
+                          color: AppColors.primaryBlue,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${filteredClubs.length} club${filteredClubs.length > 1 ? "s" : ""} affiché${filteredClubs.length > 1 ? "s" : ""}',
+                          style: AppTextStyles.labelSmall.copyWith(
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Selected club bottom sheet card
                 if (_selectedClub != null)
                   Positioned(
-                    bottom: 0,
+                    bottom: bottomInset,
                     left: 0,
                     right: 0,
                     child: _buildClubBottomSheet(),
                   ),
-
-                // Search button
-                Positioned(
-                  top: 80,
-                  right: 16,
-                  child: FloatingActionButton(
-                    mini: true,
-                    backgroundColor: AppColors.surface,
-                    foregroundColor: AppColors.primaryBlue,
-                    onPressed: _showSearchDialog,
-                    heroTag: "search_courts",
-                    child: const Icon(Icons.search),
-                  ),
-                ),
               ],
             ),
     );
@@ -182,10 +395,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   Widget _buildFilterChips() {
     final filters = [
-      {'key': 'all', 'label': 'Tous les Terrains', 'icon': Icons.sports_tennis},
-      {'key': 'available', 'label': 'Disponible', 'icon': Icons.check_circle},
+      {'key': 'all', 'label': 'Tous les clubs', 'icon': Icons.sports_tennis},
+      {'key': 'partner', 'label': 'Partenaires', 'icon': Icons.verified},
       {'key': 'indoor', 'label': 'Intérieur', 'icon': Icons.home},
       {'key': 'outdoor', 'label': 'Extérieur', 'icon': Icons.wb_sunny},
+      {'key': 'available', 'label': 'Disponibles', 'icon': Icons.check_circle},
     ];
 
     return SingleChildScrollView(
@@ -193,52 +407,44 @@ class _ExploreScreenState extends State<ExploreScreen> {
       child: Row(
         children: filters.map((filter) {
           final isSelected = _currentFilter == filter['key'];
-          return Container(
-            margin: const EdgeInsets.only(right: 8),
-            child: FilterChip(
-              selected: isSelected,
-              label: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    filter['icon'] as IconData,
-                    size: 16,
-                    color: isSelected
-                        ? AppColors.textOnPrimary
-                        : AppColors.textSecondary,
-                  ),
-                  const SizedBox(width: 4),
-                  Text(filter['label'] as String),
-                ],
-              ),
-              onSelected: (selected) {
+          return Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: GestureDetector(
+              onTap: () {
                 setState(() {
                   _currentFilter = filter['key'] as String;
-                  _selectedClub = null; // Clear selected club
-
-                  // Zoom to nearest filtered club
-                  final filtered = _filteredClubs;
-                  if (filtered.isNotEmpty) {
-                    // Find the nearest club from the filtered results
-                    final nearestClub = filtered.reduce(
-                      (curr, next) =>
-                          curr.distance < next.distance ? curr : next,
-                    );
-                    _mapCenter = LatLng(
-                      nearestClub.latitude,
-                      nearestClub.longitude,
-                    );
-                    _selectedClub = nearestClub;
-                  }
+                  _selectedClub = null;
                 });
               },
-              backgroundColor: AppColors.surface,
-              selectedColor: AppColors.primaryBlue,
-              labelStyle: AppTextStyles.labelSmall.copyWith(
-                color: isSelected
-                    ? AppColors.textOnPrimary
-                    : AppColors.textPrimary,
-                fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+              behavior: HitTestBehavior.opaque,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                decoration: BoxDecoration(
+                  color: isSelected ? AppColors.black : AppColors.inputFill,
+                  borderRadius: BorderRadius.circular(20),
+                  boxShadow: isSelected ? AppShadows.buttonShadow : null,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      filter['icon'] as IconData,
+                      size: 14,
+                      color: isSelected ? Colors.white : AppColors.textSecondary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      filter['label'] as String,
+                      style: AppTextStyles.labelMedium.copyWith(
+                        color: isSelected ? Colors.white : AppColors.textSecondary,
+                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -248,27 +454,24 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _buildClubBottomSheet() {
+    final club = _selectedClub!;
+
     return Container(
       margin: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.15),
-            blurRadius: 10,
-            offset: const Offset(0, -2),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+        boxShadow: AppShadows.cardShadow,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Handle
+          // Drag handle
           Container(
             width: 40,
             height: 4,
-            margin: const EdgeInsets.only(top: 12),
+            margin: const EdgeInsets.only(top: 10),
             decoration: BoxDecoration(
               color: AppColors.divider,
               borderRadius: BorderRadius.circular(2),
@@ -276,79 +479,129 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
 
           Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            _selectedClub!.name,
-                            style: AppTextStyles.h6.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  club.name,
+                                  style: AppTextStyles.h6.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (club.isPartner) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.secondary,
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    'PARTENAIRE',
+                                    style: AppTextStyles.labelSmall.copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 8,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            _selectedClub!.address,
-                            style: AppTextStyles.bodyMedium.copyWith(
+                            club.address.isNotEmpty ? club.address : (club.city.isNotEmpty ? club.city : 'Adresse non spécifiée'),
+                            style: AppTextStyles.bodySmall.copyWith(
                               color: AppColors.textSecondary,
                             ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ],
                       ),
                     ),
                     IconButton(
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
                       onPressed: () {
                         setState(() {
                           _selectedClub = null;
                         });
                       },
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(Icons.close, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
 
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
 
-                Row(
+                // Badges row
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 6,
                   children: [
-                    Icon(Icons.star, size: 16, color: AppColors.warning),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${_selectedClub!.rating}',
-                      style: AppTextStyles.labelMedium.copyWith(
-                        fontWeight: FontWeight.w600,
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.star, size: 12, color: AppColors.black),
+                          const SizedBox(width: 3),
+                          Text(
+                            club.rating.toStringAsFixed(1),
+                            style: AppTextStyles.labelSmall.copyWith(
+                              color: AppColors.black,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 16),
-                    Icon(
-                      Icons.location_on,
-                      size: 16,
-                      color: AppColors.textTertiary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${_selectedClub!.distance.toStringAsFixed(1)} km',
-                      style: AppTextStyles.labelMedium.copyWith(
-                        color: AppColors.textTertiary,
+                    if (club.distance > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.inputFill,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '${club.distance.toStringAsFixed(1)} km',
+                          style: AppTextStyles.labelSmall.copyWith(
+                            color: AppColors.textSecondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                    Icon(
-                      Icons.sports_tennis,
-                      size: 16,
-                      color: AppColors.textTertiary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${_selectedClub!.courts.length} terrains',
-                      style: AppTextStyles.labelMedium.copyWith(
-                        color: AppColors.textTertiary,
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.inputFill,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '${club.courts.length} terrain${club.courts.length > 1 ? "s" : ""}',
+                        style: AppTextStyles.labelSmall.copyWith(
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ],
@@ -356,42 +609,44 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
                 const SizedBox(height: 16),
 
+                // Action buttons
                 Row(
                   children: [
                     Expanded(
                       child: CustomButton(
-                        text: 'Voir les Détails',
-                        type: ButtonType.outline,
+                        text: 'Voir le Club',
+                        type: ButtonType.secondary,
+                        height: 44,
                         onPressed: () {
-                          _openClub(_selectedClub!);
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (context) => ClubDetailScreen(club: club),
+                            ),
+                          );
                         },
                       ),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: CustomButton(
-                        text: 'Réserver un Terrain',
+                        text: 'Réserver',
+                        type: ButtonType.primary,
+                        height: 44,
                         onPressed: () async {
-                          // If club has a reservation link, open it; otherwise navigate to club detail
-                          if (_selectedClub!.contact.reservationLink != null &&
-                              _selectedClub!.contact.reservationLink!.isNotEmpty) {
-                            final url = Uri.parse(_selectedClub!.contact.reservationLink!);
+                          if (club.contact.reservationLink != null &&
+                              club.contact.reservationLink!.isNotEmpty) {
+                            final url = Uri.parse(club.contact.reservationLink!);
                             if (await canLaunchUrl(url)) {
                               await launchUrl(url, mode: LaunchMode.externalApplication);
-                            } else {
-                              if (mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Impossible d\'ouvrir le lien de réservation'),
-                                    backgroundColor: AppColors.error,
-                                  ),
-                                );
-                              }
+                              return;
                             }
-                          } else {
-                            // Navigate to club detail for booking
-                            _openClub(_selectedClub!);
                           }
+                          if (!context.mounted) return;
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (context) => ClubDetailScreen(club: club),
+                            ),
+                          );
                         },
                       ),
                     ),
@@ -405,208 +660,568 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  void _showFilterOptions() {
+  void _showSearchDialog() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.transparent,
       isScrollControlled: true,
-      builder: (context) => Container(
-        height: 300,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _ExploreClubSearchSheet(
+        allClubs: _allClubsList,
+        onClubSelected: (club) {
+          setState(() {
+            _selectedClub = club;
+            _loadedClubsMap[club.id] = club;
+            _mapCenter = LatLng(
+              club.latitude,
+              club.longitude,
+            );
+            _mapZoom = 14.0;
+          });
+        },
+      ),
+    );
+  }
+}
+
+class _ExploreClubSearchSheet extends StatefulWidget {
+  final List<ClubModel> allClubs;
+  final ValueChanged<ClubModel> onClubSelected;
+
+  const _ExploreClubSearchSheet({
+    required this.allClubs,
+    required this.onClubSelected,
+  });
+
+  @override
+  State<_ExploreClubSearchSheet> createState() => _ExploreClubSearchSheetState();
+}
+
+class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
+  final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  List<ClubModel> _clubs = [];
+  List<ClubModel> _savedClubs = [];
+  bool _isLoading = true;
+  bool _isLoadingMore = false;
+  int _currentPage = 1;
+  bool _hasMore = false;
+  int _totalCount = 0;
+  String _selectedFilter = 'all'; // 'all', 'favorites', 'partners', 'top_rated'
+
+  Timer? _searchDebounceTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+    _loadSavedClubs();
+    _loadInitialClubs();
+  }
+
+  @override
+  void dispose() {
+    _searchDebounceTimer?.cancel();
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 150) {
+      if (_hasMore && !_isLoadingMore && !_isLoading && _selectedFilter != 'favorites') {
+        _loadMoreClubs();
+      }
+    }
+  }
+
+  Future<void> _loadSavedClubs() async {
+    try {
+      final saved = await SavedClubsService.instance.getSavedClubs();
+      if (mounted) {
+        setState(() {
+          _savedClubs = saved;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _loadInitialClubs() async {
+    setState(() {
+      _isLoading = true;
+      _currentPage = 1;
+    });
+
+    if (_selectedFilter == 'favorites') {
+      setState(() {
+        _isLoading = false;
+        _hasMore = false;
+      });
+      return;
+    }
+
+    try {
+      final search = _searchController.text.trim();
+      final bool? isPartner = _selectedFilter == 'partners' ? true : null;
+      final double? minRating = _selectedFilter == 'top_rated' ? 4.0 : null;
+
+      final data = await ClubService.instance.getClubsPaginated(
+        page: 1,
+        pageSize: 10,
+        search: search.isNotEmpty ? search : null,
+        isPartner: isPartner,
+        minRating: minRating,
+      );
+
+      final List<ClubModel> fetched = data['clubs'] as List<ClubModel>;
+      final bool hasMore = data['hasMore'] as bool;
+      final int total = data['total'] as int;
+
+      if (mounted) {
+        setState(() {
+          if (fetched.isEmpty && search.isEmpty && _selectedFilter == 'all' && widget.allClubs.isNotEmpty) {
+            _clubs = widget.allClubs;
+            _hasMore = false;
+            _totalCount = widget.allClubs.length;
+          } else {
+            _clubs = fetched;
+            _hasMore = hasMore;
+            _totalCount = total;
+          }
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _clubs = widget.allClubs;
+          _hasMore = false;
+          _totalCount = widget.allClubs.length;
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadMoreClubs() async {
+    if (_isLoadingMore || !_hasMore || _selectedFilter == 'favorites') return;
+
+    setState(() {
+      _isLoadingMore = true;
+    });
+
+    try {
+      final nextPage = _currentPage + 1;
+      final search = _searchController.text.trim();
+      final bool? isPartner = _selectedFilter == 'partners' ? true : null;
+      final double? minRating = _selectedFilter == 'top_rated' ? 4.0 : null;
+
+      final data = await ClubService.instance.getClubsPaginated(
+        page: nextPage,
+        pageSize: 10,
+        search: search.isNotEmpty ? search : null,
+        isPartner: isPartner,
+        minRating: minRating,
+      );
+
+      final List<ClubModel> newClubs = data['clubs'] as List<ClubModel>;
+      final bool hasMore = data['hasMore'] as bool;
+
+      if (mounted) {
+        setState(() {
+          _currentPage = nextPage;
+          final existingIds = _clubs.map((c) => c.id).toSet();
+          for (final club in newClubs) {
+            if (!existingIds.contains(club.id)) {
+              _clubs.add(club);
+            }
+          }
+          _hasMore = hasMore;
+          _isLoadingMore = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoadingMore = false;
+        });
+      }
+    }
+  }
+
+  void _onFilterChanged(String filter) {
+    if (_selectedFilter == filter) return;
+    setState(() {
+      _selectedFilter = filter;
+    });
+    _loadInitialClubs();
+  }
+
+  void _onSearchChanged(String query) {
+    setState(() {}); // Instant local fuzzy filter
+    if (_selectedFilter != 'favorites') {
+      _searchDebounceTimer?.cancel();
+      _searchDebounceTimer = Timer(const Duration(milliseconds: 300), () {
+        _loadInitialClubs();
+      });
+    }
+  }
+
+  List<ClubModel> _getDisplayClubs() {
+    final query = _searchController.text.trim();
+    if (_selectedFilter == 'favorites') {
+      if (query.isEmpty) return _savedClubs;
+      return _savedClubs.where((club) {
+        return FuzzySearchUtils.matches('${club.name} ${club.address} ${club.city}', query);
+      }).toList();
+    }
+    if (query.isNotEmpty) {
+      return _clubs.where((club) {
+        return FuzzySearchUtils.matches('${club.name} ${club.address} ${club.city}', query);
+      }).toList();
+    }
+    return _clubs;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final displayClubs = _getDisplayClubs();
+    final viewInsetsBottom = MediaQuery.of(context).viewInsets.bottom;
+    final availableHeight = (MediaQuery.of(context).size.height - viewInsetsBottom).clamp(250.0, MediaQuery.of(context).size.height);
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: viewInsetsBottom),
+      child: Container(
+        height: availableHeight * 0.85,
         decoration: const BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
-        child: Column(
-          children: [
-            Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(top: 12),
-              decoration: BoxDecoration(
-                color: AppColors.divider,
-                borderRadius: BorderRadius.circular(2),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              // Handle bar
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(top: 12),
+                decoration: BoxDecoration(
+                  color: AppColors.divider,
+                  borderRadius: BorderRadius.circular(2),
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(24.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Filtrer les Terrains',
-                    style: AppTextStyles.h5.copyWith(
-                      fontWeight: FontWeight.w600,
+
+              // Header title
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Rechercher un club',
+                      style: AppTextStyles.h5.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Plus d\'options de filtrage bientôt disponibles...',
-                    style: AppTextStyles.bodyMedium.copyWith(
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (!_isLoading && _selectedFilter != 'favorites' && _totalCount > 0) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: AppColors.primaryBlue.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${displayClubs.length}/$_totalCount',
+                              style: AppTextStyles.labelSmall.copyWith(
+                                color: AppColors.primaryBlue,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        IconButton(
+                          icon: const Icon(Icons.close, color: AppColors.textSecondary, size: 20),
+                          onPressed: () => Navigator.of(context).pop(),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              // Search bar
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 6),
+                child: TextField(
+                  controller: _searchController,
+                  onChanged: _onSearchChanged,
+                  decoration: InputDecoration(
+                    hintText: 'Rechercher un club par nom ou ville...',
+                    hintStyle: AppTextStyles.bodyMedium.copyWith(
                       color: AppColors.textTertiary,
                     ),
+                    prefixIcon: const Icon(Icons.search, color: AppColors.textTertiary),
+                    suffixIcon: _searchController.text.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, color: AppColors.textTertiary),
+                            onPressed: () {
+                              _searchController.clear();
+                              _onSearchChanged('');
+                            },
+                          )
+                        : null,
+                    filled: true,
+                    fillColor: AppColors.background,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: AppColors.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: AppColors.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: AppColors.primaryBlue, width: 2),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   ),
-                ],
+                ),
+              ),
+
+              // Filter chips
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                  children: [
+                    _buildFilterChip('all', 'Tous', Icons.grid_view),
+                    const SizedBox(width: 8),
+                    _buildFilterChip('favorites', 'Favoris', Icons.favorite, count: _savedClubs.length),
+                    const SizedBox(width: 8),
+                    _buildFilterChip('partners', 'Partenaires', Icons.verified),
+                    const SizedBox(width: 8),
+                    _buildFilterChip('top_rated', 'Top notés (★ 4.0+)', Icons.star),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              // Clubs List
+              Expanded(
+                child: _isLoading
+                    ? const Center(
+                        child: CircularProgressIndicator(color: AppColors.primaryBlue),
+                      )
+                    : displayClubs.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  _selectedFilter == 'favorites' ? Icons.favorite_border : Icons.search_off,
+                                  size: 48,
+                                  color: AppColors.textTertiary,
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  _selectedFilter == 'favorites'
+                                      ? 'Aucun club favori enregistré'
+                                      : 'Aucun club trouvé',
+                                  style: AppTextStyles.bodyMedium.copyWith(
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                if (_selectedFilter == 'favorites') ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Ajoutez des clubs à vos favoris pour les retrouver ici',
+                                    style: AppTextStyles.bodySmall.copyWith(
+                                      color: AppColors.textTertiary,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          )
+                        : ListView.builder(
+                            controller: _scrollController,
+                            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 4),
+                            itemCount: displayClubs.length + 1,
+                            itemBuilder: (context, index) {
+                              if (index == displayClubs.length) {
+                                return _buildFooter(displayClubs.length);
+                              }
+
+                              final club = displayClubs[index];
+                              return _buildClubTile(club);
+                            },
+                          ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilterChip(String key, String label, IconData icon, {int? count}) {
+    final isSelected = _selectedFilter == key;
+    return GestureDetector(
+      onTap: () => _onFilterChanged(key),
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.black : AppColors.inputFill,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: isSelected ? AppShadows.buttonShadow : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: isSelected ? Colors.white : AppColors.textSecondary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: AppTextStyles.labelMedium.copyWith(
+                color: isSelected ? Colors.white : AppColors.textSecondary,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                fontSize: 12.5,
               ),
             ),
+            if (count != null && count > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? AppColors.primaryLime
+                      : const Color(0xFFE5E7EB),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    color: isSelected ? AppColors.black : AppColors.textPrimary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  void _showSearchDialog() {
-    final searchController = TextEditingController();
-    List<ClubModel> searchResults = [];
+  Widget _buildFooter(int loadedCount) {
+    if (_selectedFilter == 'favorites') {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20.0, horizontal: 16.0),
+        child: Center(
+          child: Text(
+            'Tous vos clubs favoris sont affichés ($loadedCount clubs)',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodySmall.copyWith(
+              color: AppColors.textTertiary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      );
+    }
 
-    showDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          return AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
-            ),
-            title: Text(
-              'Rechercher des Terrains',
-              style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w600),
-            ),
-            content: SizedBox(
-              width: double.maxFinite,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: searchController,
-                    autofocus: true,
-                    decoration: InputDecoration(
-                      hintText: 'Entrez le nom du club...',
-                      hintStyle: AppTextStyles.bodyMedium.copyWith(
-                        color: AppColors.textTertiary,
-                      ),
-                      prefixIcon: const Icon(
-                        Icons.search,
-                        color: AppColors.primaryBlue,
-                      ),
-                      suffixIcon: searchController.text.isNotEmpty
-                          ? IconButton(
-                              icon: const Icon(Icons.clear),
-                              onPressed: () {
-                                setDialogState(() {
-                                  searchController.clear();
-                                  searchResults = [];
-                                });
-                              },
-                            )
-                          : null,
-                      filled: true,
-                      fillColor: AppColors.background,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide.none,
-                      ),
-                    ),
-                    onChanged: (query) {
-                      setDialogState(() {
-                        if (query.isEmpty) {
-                          searchResults = [];
-                        } else {
-                          searchResults = _nearbyClubs
-                              .where(
-                                (club) =>
-                                    club.name.toLowerCase().contains(
-                                      query.toLowerCase(),
-                                    ) ||
-                                    club.address.toLowerCase().contains(
-                                      query.toLowerCase(),
-                                    ),
-                              )
-                              .toList();
-                        }
-                      });
-                    },
-                  ),
-                  if (searchResults.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    Container(
-                      constraints: const BoxConstraints(maxHeight: 300),
-                      child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: searchResults.length,
-                        itemBuilder: (context, index) {
-                          final club = searchResults[index];
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: CircleAvatar(
-                              backgroundColor: AppColors.primaryBlue.withValues(
-                                alpha: 0.1,
-                              ),
-                              child: const Icon(
-                                Icons.sports_tennis,
-                                color: AppColors.primaryBlue,
-                                size: 20,
-                              ),
-                            ),
-                            title: Text(
-                              club.name,
-                              style: AppTextStyles.bodyMedium.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: Text(
-                              club.address,
-                              style: AppTextStyles.bodySmall.copyWith(
-                                color: AppColors.textSecondary,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            trailing: Text(
-                              '${club.distance.toStringAsFixed(1)} km',
-                              style: AppTextStyles.labelSmall.copyWith(
-                                color: AppColors.textTertiary,
-                              ),
-                            ),
-                            onTap: () {
-                              Navigator.of(context).pop();
-                              setState(() {
-                                _selectedClub = club;
-                                _mapCenter = LatLng(
-                                  club.latitude,
-                                  club.longitude,
-                                );
-                              });
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                  ] else if (searchController.text.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      'Aucun club trouvé',
-                      style: AppTextStyles.bodyMedium.copyWith(
-                        color: AppColors.textTertiary,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ],
+    if (_isLoadingMore) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20.0, horizontal: 16.0),
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.primaryBlue,
+                ),
               ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(
-                  'Fermer',
-                  style: AppTextStyles.labelMedium.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
+              const SizedBox(width: 10),
+              Text(
+                'Chargement des clubs...',
+                style: AppTextStyles.bodySmall.copyWith(
+                  color: AppColors.textSecondary,
                 ),
               ),
             ],
-          );
-        },
+          ),
+        ),
+      );
+    }
+
+    if (_hasMore) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 16.0),
+        child: Center(
+          child: OutlinedButton.icon(
+            onPressed: _loadMoreClubs,
+            icon: const Icon(Icons.expand_more, size: 18),
+            label: const Text('Charger plus de clubs'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primaryBlue,
+              side: const BorderSide(color: AppColors.primaryBlue),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20.0, horizontal: 16.0),
+      child: Center(
+        child: Text(
+          'Tous les clubs disponibles sont affichés ($loadedCount clubs)',
+          textAlign: TextAlign.center,
+          style: AppTextStyles.bodySmall.copyWith(
+            color: AppColors.textTertiary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
       ),
+    );
+  }
+
+  Widget _buildClubTile(ClubModel club) {
+    return ClubCard(
+      club: club,
+      onTap: () {
+        widget.onClubSelected(club);
+        Navigator.of(context).pop();
+      },
     );
   }
 }

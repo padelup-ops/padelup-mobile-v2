@@ -1,13 +1,23 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../core/constants/app_constants.dart';
-import '../../../core/services/storage_service.dart';
 import '../../../services/auth_service.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../shared/widgets/custom_text_field.dart';
+import '../../../shared/widgets/social_auth_icons.dart';
 import 'register_screen.dart';
+import 'forgot_password_screen.dart';
+import 'profile_setup_screen.dart';
+import '../../../shared/models/user_model.dart';
 import '../../dashboard/presentation/dashboard_screen.dart';
+import '../../../shared/utils/responsive.dart';
+import '../../../shared/widgets/app_snackbar.dart';
+import '../../../core/constants/app_messages.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -23,6 +33,7 @@ class _LoginScreenState extends State<LoginScreen>
   final _passwordController = TextEditingController();
   bool _isLoading = false;
   String? _errorMessage;
+  int _logoTapCount = 0;
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
@@ -91,33 +102,25 @@ class _LoginScreenState extends State<LoginScreen>
         );
       } else {
         setState(() {
-          _errorMessage = result['message'] ?? 'Connexion échouée';
+          _errorMessage = result['message'] ??
+              'Connexion impossible. Vérifiez vos identifiants et réessayez.';
         });
 
         // Show error message
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_errorMessage!),
-            backgroundColor: AppColors.error,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        AppSnackBar.error(context, _errorMessage!);
       }
     } catch (e) {
       if (!mounted) return;
 
       setState(() {
         _isLoading = false;
-        _errorMessage = 'Une erreur s\'est produite. Veuillez réessayer.';
+        _errorMessage = AppMessages.fromException(
+          e,
+          'Connexion impossible. Veuillez réessayer.',
+        );
       });
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(_errorMessage!),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      AppSnackBar.error(context, _errorMessage!);
     }
   }
 
@@ -129,17 +132,139 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
+  Future<void> _handleGoogleLogin() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final result = await AuthService.instance.loginWithGoogle();
+
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
+
+      if (result['success'] == true) {
+        final isNewUser = result['is_new_user'] == true;
+        if (isNewUser) {
+          final user = result['user'] as UserModel?;
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (context) => ProfileSetupScreen(
+                name: user?.name ?? '',
+                email: user?.email ?? '',
+              ),
+            ),
+          );
+        } else {
+          // Navigate to dashboard
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (context) => const DashboardScreen(),
+            ),
+          );
+        }
+      } else {
+        // Only show error if it wasn't cancelled by user
+        if (result['message'] != AppMessages.signInCancelled) {
+          setState(() {
+            _errorMessage = result['message'] ??
+                'Impossible de vous connecter avec Google. Veuillez réessayer.';
+          });
+
+          AppSnackBar.error(context, _errorMessage!);
+        }
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+        _errorMessage = AppMessages.fromException(
+          e,
+          'Impossible de vous connecter avec Google. Veuillez réessayer.',
+        );
+      });
+
+      AppSnackBar.error(context, _errorMessage!);
+    }
+  }
+
+  Future<void> _handleAppleLogin() async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final result = await AuthService.instance.loginWithApple();
+
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+      });
+
+      if (result['success'] == true) {
+        final isNewUser = result['is_new_user'] == true;
+        if (isNewUser) {
+          final user = result['user'] as UserModel?;
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (context) => ProfileSetupScreen(
+                name: user?.name ?? '',
+                email: user?.email ?? '',
+              ),
+            ),
+          );
+        } else {
+          // Navigate to dashboard
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute(
+              builder: (context) => const DashboardScreen(),
+            ),
+          );
+        }
+      } else {
+        // Only show error if it wasn't cancelled by user
+        if (result['message'] != AppMessages.signInCancelled) {
+          setState(() {
+            _errorMessage = result['message'] ??
+                'Impossible de vous connecter avec Apple. Veuillez réessayer.';
+          });
+
+          AppSnackBar.error(context, _errorMessage!);
+        }
+      }
+    } catch (e) {
+      if (!mounted) return;
+
+      setState(() {
+        _isLoading = false;
+        _errorMessage = AppMessages.fromException(
+          e,
+          'Impossible de vous connecter avec Apple. Veuillez réessayer.',
+        );
+      });
+
+      AppSnackBar.error(context, _errorMessage!);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: AppColors.formBackground,
       body: SafeArea(
         child: FadeTransition(
           opacity: _fadeAnimation,
           child: SlideTransition(
             position: _slideAnimation,
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24.0),
+              padding: responsiveFormPadding(context, vertical: 16),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -149,15 +274,15 @@ class _LoginScreenState extends State<LoginScreen>
                     _buildHeader(),
                     const SizedBox(height: 48),
                     _buildLoginForm(),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
                     _buildForgotPassword(),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 14),
                     _buildLoginButton(),
-                    // const SizedBox(height: 24),
-                    // _buildDivider(),
-                    // const SizedBox(height: 24),
-                    // _buildSocialLogin(),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 10),
+                    _buildDivider(),
+                    const SizedBox(height: 10),
+                    _buildSocialLogin(),
+                    const SizedBox(height: 20),
                     _buildSignUpSection(),
                   ],
                 ),
@@ -170,49 +295,42 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _buildHeader() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: AppColors.primaryBlue,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: const Icon(
-                Icons.sports_tennis,
-                color: AppColors.textOnPrimary,
-                size: 24,
-              ),
+    return SizedBox(
+      width: double.infinity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          const SizedBox(height: 36),
+          GestureDetector(
+            onTap: () {
+              _logoTapCount++;
+              if (_logoTapCount >= 5) {
+                FirebaseCrashlytics.instance.crash();
+              }
+            },
+            child: SvgPicture.asset(
+              'assets/images/logo.svg',
+              width: 250,
             ),
-            const SizedBox(width: 12),
-            Text(
-              AppConstants.appName,
-              style: AppTextStyles.h4.copyWith(
-                color: AppColors.primaryBlue,
-                fontWeight: FontWeight.w800,
-              ),
+          ),
+          const SizedBox(height: 24),
+          // Text(
+          //   'Bienvenue',
+          //   textAlign: TextAlign.center,
+          //   style: AppTextStyles.h2.copyWith(
+          //     fontWeight: FontWeight.w700,
+          //   ),
+          // ),
+          const SizedBox(height: 8),
+          Text(
+            'Connectez-vous à votre compte pour continuer à jouer',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodyLarge.copyWith(
+              color: AppColors.textSecondary,
             ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        Text(
-          'Bienvenue',
-          style: AppTextStyles.h2.copyWith(
-            fontWeight: FontWeight.w700,
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Connectez-vous à votre compte pour continuer à jouer',
-          style: AppTextStyles.bodyLarge.copyWith(
-            color: AppColors.textSecondary,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -220,21 +338,21 @@ class _LoginScreenState extends State<LoginScreen>
     return Column(
       children: [
         CustomTextField(
-          label: 'Nom d\'utilisateur',
-          hint: 'Entrez votre nom d\'utilisateur',
+          label: 'Nom d\'utilisateur ou e-mail',
+          hint: 'Entrez votre nom d\'utilisateur ou e-mail',
           controller: _usernameController,
-          keyboardType: TextInputType.text,
+          keyboardType: TextInputType.emailAddress,
           prefixIcon: const Icon(
-            Icons.person_outline,
+            Symbols.person_rounded,
             color: AppColors.textTertiary,
-            size: 20,
+            size: 22,
           ),
           validator: (value) {
-            if (value == null || value.isEmpty) {
-              return 'Veuillez entrer votre nom d\'utilisateur';
+            if (value == null || value.trim().isEmpty) {
+              return "Veuillez saisir votre nom d'utilisateur ou votre e-mail.";
             }
-            if (value.length < 3) {
-              return 'Le nom d\'utilisateur doit contenir au moins 3 caractères';
+            if (value.trim().length < 3) {
+              return "L'identifiant doit contenir au moins 3 caractères.";
             }
             return null;
           },
@@ -246,16 +364,16 @@ class _LoginScreenState extends State<LoginScreen>
           controller: _passwordController,
           obscureText: true,
           prefixIcon: const Icon(
-            Icons.lock_outlined,
+            Symbols.lock_rounded,
             color: AppColors.textTertiary,
-            size: 20,
+            size: 22,
           ),
           validator: (value) {
             if (value == null || value.isEmpty) {
-              return 'Veuillez entrer votre mot de passe';
+              return 'Veuillez saisir votre mot de passe.';
             }
             if (value.length < AppConstants.minPasswordLength) {
-              return 'Le mot de passe doit contenir au moins ${AppConstants.minPasswordLength} caractères';
+              return 'Le mot de passe doit contenir au moins ${AppConstants.minPasswordLength} caractères.';
             }
             return null;
           },
@@ -267,14 +385,27 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _buildForgotPassword() {
     return Align(
       alignment: Alignment.centerRight,
-      child: CustomButton(
-        text: 'Mot de passe oublié ?',
-        type: ButtonType.text,
-        isExpanded: false,
-        height: 32,
+      child: TextButton(
         onPressed: () {
-          // Handle forgot password
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => const ForgotPasswordScreen(),
+            ),
+          );
         },
+        style: TextButton.styleFrom(
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(0, 32),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        child: Text(
+          'Mot de passe oublié ?',
+          style: AppTextStyles.bodyMedium.copyWith(
+            color: AppColors.textSecondary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
       ),
     );
   }
@@ -282,6 +413,13 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _buildLoginButton() {
     return CustomButton(
       text: 'Se connecter',
+      type: ButtonType.primary,
+      height: 54,
+      leading: const Icon(
+        Symbols.mail_rounded,
+        color: AppColors.textOnPrimary,
+        size: 22,
+      ),
       onPressed: _handleLogin,
       isLoading: _isLoading,
     );
@@ -290,25 +428,29 @@ class _LoginScreenState extends State<LoginScreen>
   Widget _buildDivider() {
     return Row(
       children: [
-        Expanded(
-          child: Container(
+        const Expanded(
+          child: Divider(
+            color: Color(0xFFE5E7EB),
+            thickness: 1,
             height: 1,
-            color: AppColors.divider,
           ),
         ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(
-            'ou continuer avec',
-            style: AppTextStyles.labelMedium.copyWith(
-              color: AppColors.textTertiary,
+            'ou avec',
+            style: AppTextStyles.caption.copyWith(
+              color: const Color(0xFF9CA3AF),
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
             ),
           ),
         ),
-        Expanded(
-          child: Container(
+        const Expanded(
+          child: Divider(
+            color: Color(0xFFE5E7EB),
+            thickness: 1,
             height: 1,
-            color: AppColors.divider,
           ),
         ),
       ],
@@ -316,67 +458,55 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Widget _buildSocialLogin() {
-    return Row(
+    return Column(
       children: [
-        Expanded(
-          child: CustomButton(
-            text: 'Google',
-            type: ButtonType.outline,
-            leading: Container(
-              width: 20,
-              height: 20,
-              decoration: BoxDecoration(
-                color: Colors.red,
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: const Icon(
-                Icons.g_mobiledata,
-                color: Colors.white,
-                size: 16,
-              ),
-            ),
-            onPressed: () {
-              // Handle Google login
-            },
-          ),
+        CustomButton(
+          text: 'Continuer avec Google',
+          type: ButtonType.social,
+          height: 52,
+          leading: SocialAuthIcons.google(size: 20),
+          onPressed: _isLoading ? null : _handleGoogleLogin,
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: CustomButton(
-            text: 'Apple',
-            type: ButtonType.outline,
-            leading: const Icon(
-              Icons.apple,
-              color: AppColors.textPrimary,
-              size: 20,
-            ),
-            onPressed: () {
-              // Handle Apple login
-            },
+        if (!Platform.isAndroid) ...[
+          const SizedBox(height: 12),
+          CustomButton(
+            text: 'Continuer avec Apple',
+            type: ButtonType.social,
+            height: 52,
+            leading: SocialAuthIcons.apple(size: 20),
+            onPressed: _isLoading ? null : _handleAppleLogin,
           ),
-        ),
+        ],
       ],
     );
   }
 
   Widget _buildSignUpSection() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Text(
-          'Vous n\'avez pas de compte ? ',
-          style: AppTextStyles.bodyMedium.copyWith(
-            color: AppColors.textSecondary,
+    return Center(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            'Vous n\'avez pas de compte ? ',
+            style: AppTextStyles.bodyMedium.copyWith(
+              color: AppColors.textSecondary,
+            ),
           ),
-        ),
-        CustomButton(
-          text: 'S\'inscrire',
-          type: ButtonType.text,
-          isExpanded: false,
-          height: 32,
-          onPressed: _navigateToRegister,
-        ),
-      ],
+          CustomButton(
+            text: 'S\'inscrire',
+            type: ButtonType.text,
+            isExpanded: false,
+            height: 32,
+            foregroundColor: AppColors.textPrimary,
+            textStyle: AppTextStyles.bodyMedium.copyWith(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+            onPressed: _navigateToRegister,
+          ),
+        ],
+      ),
     );
   }
 }

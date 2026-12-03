@@ -8,7 +8,7 @@
 PRODUCT_NAME = padel_up
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = com.padelup.padelUp
+PRODUCT_BUNDLE_IDENTIFIER = com.padelup.padelup-new
 
 // The copyright displayed in application information
 PRODUCT_COPYRIGHT = Copyright © 2025 com.padelup. All rights reserved.

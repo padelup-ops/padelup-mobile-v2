@@ -4,6 +4,7 @@ class AppConstants {
   static const String appVersion = '1.0.0';
 
   // API Constants
+  // static const String baseUrl = 'http://localhost:8000/api';
   static const String baseUrl = 'https://api.padel-up.io/api';
   static const int connectionTimeout = 30000;
   static const int receiveTimeout = 30000;

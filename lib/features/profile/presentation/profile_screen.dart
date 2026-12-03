@@ -1,17 +1,27 @@
-import '../../autobook/auto_screens.dart';
-import '../../update/update_checker.dart';
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../shared/widgets/app_snackbar.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../services/auth_service.dart';
 import '../../../shared/models/user_model.dart';
+import '../../../core/constants/tier_constants.dart';
 import '../../auth/presentation/login_screen.dart';
 import '../../auth/presentation/level_assessment_screen.dart';
+import '../../auth/presentation/handedness_selection_screen.dart';
 import '../../clubs/presentation/saved_clubs_screen.dart';
 import 'friends_screen.dart';
 import 'edit_profile_screen.dart';
 import 'match_history_screen.dart';
+import 'about_screen.dart';
+import 'support_screen.dart';
+import 'change_password_screen.dart';
+import '../../../services/match_service.dart';
+import '../../../shared/models/match_model.dart';
+import '../../../shared/widgets/quick_stats_card.dart';
+import '../../../shared/utils/responsive.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -23,6 +33,9 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   UserModel? _user;
   bool _isLoading = true;
+  int _matchesPlayed = 0;
+  int _matchesWon = 0;
+  double _winRate = 0.0;
 
   @override
   void initState() {
@@ -35,16 +48,72 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _isLoading = true;
     });
 
-    final result = await AuthService.instance.getProfile();
-    if (result['success'] == true) {
-      setState(() {
-        _user = result['user'];
-        _isLoading = false;
-      });
-    } else {
-      setState(() {
-        _isLoading = false;
-      });
+    try {
+      final result = await AuthService.instance.getProfile();
+      if (result['success'] == true) {
+        final user = result['user'] as UserModel;
+        final currentUserId = int.tryParse(user.id);
+
+        // Fetch matches to calculate stats dynamically
+        final allMatches = await MatchService.instance.getMyMatches();
+
+        print('=== Profile Stats Debug ===');
+        print('Found ${allMatches.length} total matches for user ID: $currentUserId');
+
+        int completedCount = 0;
+        int wonCount = 0;
+
+        try {
+          final allMatches = await MatchService.instance.getMyMatches();
+
+          if (currentUserId != null) {
+            for (final match in allMatches) {
+              if (match.status == MatchStatus.completed) {
+                completedCount++;
+                if (match.winnerIds.contains(currentUserId)) {
+                  wonCount++;
+                }
+              }
+            }
+          }
+        } catch (e) {
+          print('Error calculating match stats in profile: $e');
+        }
+
+        final computedWinRate = completedCount > 0 ? (wonCount / completedCount) * 100 : 0.0;
+
+        final finalMatchesPlayed = completedCount > 0
+            ? completedCount
+            : user.stats.matchesPlayed;
+        final finalMatchesWon = wonCount > 0
+            ? wonCount
+            : user.stats.matchesWon;
+        final finalWinRate = (completedCount > 0 && wonCount > 0)
+            ? computedWinRate
+            : user.stats.winRate;
+
+        if (mounted) {
+          setState(() {
+            _user = user;
+            _matchesPlayed = finalMatchesPlayed;
+            _matchesWon = finalMatchesWon;
+            _winRate = finalWinRate;
+            _isLoading = false;
+          });
+        }
+      } else {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -110,6 +179,91 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  void _handleChangePassword() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const ChangePasswordScreen(),
+      ),
+    );
+  }
+
+  Future<void> _handleDeleteAccount() async {
+    // Show confirmation dialog
+    final shouldDelete = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: Text(
+          'Supprimer le compte',
+          style: AppTextStyles.h6.copyWith(
+            fontWeight: FontWeight.w600,
+            color: AppColors.error,
+          ),
+        ),
+        content: Text(
+          'Êtes-vous sûr de vouloir supprimer définitivement votre compte ? Cette action est irréversible et supprimera toutes vos données.',
+          style: AppTextStyles.bodyMedium,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(
+              'Annuler',
+              style: AppTextStyles.labelMedium.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          CustomButton(
+            text: 'Supprimer',
+            type: ButtonType.destructive,
+            isExpanded: false,
+            height: 36,
+            onPressed: () => Navigator.of(context).pop(true),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldDelete == true && mounted) {
+      // Show loading
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+
+      // Perform account delete
+      final result = await AuthService.instance.deleteAccount();
+
+      if (mounted) {
+        if (result['success'] == true) {
+          AppSnackBar.success(
+            context,
+            result['message'] ?? 'Votre compte a été supprimé.',
+          );
+          // Navigate to login screen and remove all previous routes
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute(builder: (context) => const LoginScreen()),
+            (route) => false,
+          );
+        } else {
+          Navigator.of(context).pop(); // dismiss loading dialog
+          AppSnackBar.error(
+            context,
+            result['message'] ??
+                'Impossible de supprimer votre compte. Veuillez réessayer.',
+          );
+        }
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
@@ -144,11 +298,68 @@ class _ProfileScreenState extends State<ProfileScreen> {
         elevation: 0,
         automaticallyImplyLeading: false,
         actions: [
-          IconButton(
+          PopupMenuButton<String>(
             icon: const Icon(Icons.settings_outlined, color: AppColors.textPrimary),
-            onPressed: () {
-              // Settings screen
+            onSelected: (value) {
+              if (value == 'logout') {
+                _handleLogout();
+              } else if (value == 'change_password') {
+                _handleChangePassword();
+              } else if (value == 'delete_account') {
+                _handleDeleteAccount();
+              }
             },
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(
+                value: 'logout',
+                child: Row(
+                  children: [
+                    const Icon(Icons.logout, color: AppColors.textPrimary, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Déconnexion',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'change_password',
+                child: Row(
+                  children: [
+                    const Icon(Icons.lock_outline, color: AppColors.textPrimary, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Changer le mot de passe',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              PopupMenuItem<String>(
+                value: 'delete_account',
+                child: Row(
+                  children: [
+                    const Icon(Icons.delete_forever_outlined, color: AppColors.error, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Supprimer le compte',
+                      style: AppTextStyles.bodyMedium.copyWith(
+                        color: AppColors.error,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -157,7 +368,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
           child: Padding(
-            padding: const EdgeInsets.all(24.0),
+            padding: responsiveFormPadding(context, maxWidth: 600),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -168,6 +379,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 _buildMenuSection(),
                 const SizedBox(height: 32),
                 _buildLogoutButton(),
+                const SizedBox(height: 100),
               ],
             ),
           ),
@@ -186,7 +398,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         children: [
           CircleAvatar(
             radius: 50,
-            backgroundColor: AppColors.primaryBlue,
+            backgroundColor: AppColors.primary,
             backgroundImage: _user!.avatar != null && _user!.avatar!.isNotEmpty
                 ? NetworkImage(_user!.avatar!)
                 : null,
@@ -194,7 +406,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ? Text(
                     firstLetter,
                     style: AppTextStyles.h2.copyWith(
-                      color: AppColors.textOnPrimary,
+                      color: AppColors.black,
+                      fontWeight: FontWeight.w800,
                     ),
                   )
                 : null,
@@ -203,77 +416,67 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Text(
             _user!.name,
             style: AppTextStyles.h4.copyWith(
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            _user!.email,
-            style: AppTextStyles.bodyMedium.copyWith(
-              color: AppColors.textSecondary,
+          if (_user!.isApplePrivateRelay)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.apple,
+                  size: 16,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  'Email masqué (Apple ID)',
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            )
+          else
+            Text(
+              _user!.email,
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+              ),
             ),
-          ),
           const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppColors.primaryBlue.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              'Niveau ${_user!.skillLevel}/8',
-              style: AppTextStyles.labelMedium.copyWith(
-                color: AppColors.primaryBlue,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatsSection() {
-    final stats = _user!.stats;
-
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Statistiques',
-            style: AppTextStyles.h6.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 16),
           Row(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Expanded(
-                child: _buildStatItem(
-                  'Matchs',
-                  '${stats.matchesPlayed}',
-                  Icons.sports_tennis,
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  'Niveau ${_user!.skillLevel}/${_user!.maxScale} • ${TierConstants.getTierName(_user!.skillLevel, _user!.evaluationType)}',
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: AppColors.black,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
-              Expanded(
-                child: _buildStatItem(
-                  'Gagnés',
-                  '${stats.matchesWon}',
-                  Icons.emoji_events,
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: AppColors.inputFill,
+                  borderRadius: BorderRadius.circular(10),
                 ),
-              ),
-              Expanded(
-                child: _buildStatItem(
-                  'Taux de victoire',
-                  '${stats.winRate.toInt()}%',
-                  Icons.trending_up,
+                child: Text(
+                  _user!.rightHanded ? 'À droite' : 'À gauche',
+                  style: AppTextStyles.labelSmall.copyWith(
+                    color: AppColors.textPrimary,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -283,28 +486,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _buildStatItem(String label, String value, IconData icon) {
-    return Column(
-      children: [
-        Icon(
-          icon,
-          color: AppColors.primaryBlue,
-          size: 24,
-        ),
-        const SizedBox(height: 8),
-        Text(
-          value,
-          style: AppTextStyles.h6.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        Text(
-          label,
-          style: AppTextStyles.labelSmall.copyWith(
-            color: AppColors.textSecondary,
-          ),
-        ),
-      ],
+  Widget _buildStatsSection() {
+    if (_user == null) {
+      return const SizedBox.shrink();
+    }
+
+    final matchesPlayed = _matchesPlayed > 0
+        ? _matchesPlayed
+        : _user!.stats.matchesPlayed;
+    final matchesWon = _matchesWon > 0
+        ? _matchesWon
+        : _user!.stats.matchesWon;
+    final winRate = _winRate > 0.0
+        ? _winRate
+        : _user!.stats.winRate;
+
+    return QuickStatsCard(
+      matchesPlayed: matchesPlayed,
+      matchesWon: matchesWon,
+      winRate: winRate,
     );
   }
 
@@ -342,14 +542,36 @@ class _ProfileScreenState extends State<ProfileScreen> {
           },
         ),
         _buildMenuItem(
-          icon: Icons.assessment_outlined,
-          title: 'Refaire l\'évaluation de niveau',
+          icon: Icons.sports_tennis_outlined,
+          title: 'Côté de jeu de prédilection',
           onTap: () async {
-            // Navigate to level assessment screen
+            // Navigate to handedness selection screen
             final result = await Navigator.push(
               context,
               MaterialPageRoute(
-                builder: (context) => const LevelAssessmentScreen(isFromProfile: true),
+                builder: (context) => const HandednessSelectionScreen(isFromProfile: true),
+              ),
+            );
+
+            // Reload profile if changed
+            if (result != null && mounted) {
+              _loadProfile();
+            }
+          },
+        ),
+        _buildMenuItem(
+          icon: Icons.assessment_outlined,
+          title: 'Refaire l\'évaluation de niveau',
+          onTap: () async {
+            // Navigate to level assessment screen with current user values
+            final result = await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => LevelAssessmentScreen(
+                  isFromProfile: true,
+                  initialLevel: _user?.skillLevel,
+                  initialEvaluationType: _user?.evaluationType,
+                ),
               ),
             );
 
@@ -357,18 +579,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             if (result != null && mounted) {
               _loadProfile();
             }
-          },
-        ),
-        _buildMenuItem(
-          icon: Icons.bolt_outlined,
-          title: 'Réservation auto',
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const AutoBookingScreen(),
-              ),
-            );
           },
         ),
         _buildMenuItem(
@@ -395,30 +605,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
             );
           },
         ),
-        _buildMenuItem(
-          icon: Icons.notifications_outlined,
-          title: 'Notifications',
-          onTap: () {
-            // Navigate to notifications settings
-          },
-        ),
+        // _buildMenuItem(
+        //   icon: Icons.notifications_outlined,
+        //   title: 'Notifications',
+        //   onTap: () {
+        //     // Navigate to notifications settings
+        //   },
+        // ),
         _buildMenuItem(
           icon: Icons.help_outline,
           title: 'Aide et support',
           onTap: () {
-            // Navigate to help
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (context) => const SupportScreen(),
+              ),
+            );
           },
-        ),
-        _buildMenuItem(
-          icon: Icons.system_update,
-          title: 'Vérifier les mises à jour',
-          onTap: () => checkForUpdateManually(context),
         ),
         _buildMenuItem(
           icon: Icons.info_outline,
           title: 'À propos',
           onTap: () {
-            // Navigate to about
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (context) => const AboutScreen(),
+              ),
+            );
           },
         ),
       ],
@@ -431,35 +644,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required VoidCallback onTap,
   }) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: Material(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+        boxShadow: AppShadows.cardShadow,
+      ),
+      child: Material(
+        color: Colors.transparent,
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(18),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(
               children: [
-                Icon(
-                  icon,
-                  color: AppColors.textSecondary,
-                  size: 22,
+                Container(
+                  width: 38,
+                  height: 38,
+                  decoration: BoxDecoration(
+                    color: AppColors.inputFill,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    icon,
+                    color: AppColors.black,
+                    size: 20,
+                  ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Text(
                     title,
                     style: AppTextStyles.bodyMedium.copyWith(
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textPrimary,
                     ),
                   ),
                 ),
-                Icon(
-                  Icons.arrow_forward_ios,
+                const Icon(
+                  Symbols.arrow_forward_ios_rounded,
                   color: AppColors.textTertiary,
-                  size: 16,
+                  size: 14,
                 ),
               ],
             ),

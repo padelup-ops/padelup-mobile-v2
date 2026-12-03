@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'dart:async';
+import '../../../core/constants/app_messages.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../shared/widgets/app_snackbar.dart';
 import '../../../services/match_service.dart';
 import '../../../core/services/storage_service.dart';
 
@@ -103,19 +105,19 @@ class _MatchChatWidgetState extends State<MatchChatWidget> {
         _messageController.clear();
         await _loadMessages();
       } else if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? 'Failed to send message'),
-            backgroundColor: AppColors.error,
-          ),
+        AppSnackBar.error(
+          context,
+          result['message'] ??
+              "Impossible d'envoyer votre message. Veuillez réessayer.",
         );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Error sending message'),
-            backgroundColor: AppColors.error,
+        AppSnackBar.error(
+          context,
+          AppMessages.fromException(
+            e,
+            "Impossible d'envoyer votre message. Veuillez réessayer.",
           ),
         );
       }
@@ -129,15 +131,15 @@ class _MatchChatWidgetState extends State<MatchChatWidget> {
   }
 
   void _scrollToBottom() {
-    if (_scrollController.hasClients) {
-      Future.delayed(const Duration(milliseconds: 100), () {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scrollController.hasClients) {
         _scrollController.animateTo(
           _scrollController.position.maxScrollExtent,
           duration: const Duration(milliseconds: 300),
           curve: Curves.easeOut,
         );
-      });
-    }
+      }
+    });
   }
 
   @override
@@ -191,14 +193,14 @@ class _MatchChatWidgetState extends State<MatchChatWidget> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Chat Access Required',
+              'Accès au chat restreint',
               style: AppTextStyles.h6.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'Only match participants can access the chat',
+              'Seuls les participants et l\'organisateur peuvent accéder au chat',
               style: AppTextStyles.bodyMedium.copyWith(
                 color: AppColors.textTertiary,
               ),
@@ -224,14 +226,14 @@ class _MatchChatWidgetState extends State<MatchChatWidget> {
             ),
             const SizedBox(height: 16),
             Text(
-              'No Messages Yet',
+              'Aucun message pour le moment',
               style: AppTextStyles.h6.copyWith(
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'Be the first to start the conversation!',
+              'Soyez le premier à lancer la conversation !',
               style: AppTextStyles.bodyMedium.copyWith(
                 color: AppColors.textTertiary,
               ),
@@ -248,7 +250,7 @@ class _MatchChatWidgetState extends State<MatchChatWidget> {
                       message['sender_info']?['username'] ??
                       'Unknown';
     final content = message['content'] ?? '';
-    final createdAt = DateTime.tryParse(message['created_at'] ?? '') ?? DateTime.now();
+    final createdAt = (DateTime.tryParse(message['created_at'] ?? '') ?? DateTime.now()).toLocal();
 
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,

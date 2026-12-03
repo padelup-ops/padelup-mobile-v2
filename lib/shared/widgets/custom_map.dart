@@ -1,6 +1,6 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../core/theme/app_colors.dart';
 import '../models/club_model.dart';
 import '../services/location_service.dart';
@@ -9,20 +9,32 @@ class CustomMap extends StatefulWidget {
   final List<ClubModel>? clubs;
   final LatLng? center;
   final double zoom;
+  final double minZoom;
+  final double maxZoom;
   final bool showUserLocation;
+  final bool showZoomControls;
   final Function(ClubModel)? onClubTapped;
+  final Function(LatLng center, double zoom, LatLngBounds? bounds)? onCameraChanged;
   final double height;
   final bool enableInteraction;
+  final LatLng? markerLocation;
+  final EdgeInsets? mapPadding;
 
   const CustomMap({
     super.key,
     this.clubs,
     this.center,
     this.zoom = 13.0,
+    this.minZoom = 3.0,
+    this.maxZoom = 19.0,
     this.showUserLocation = true,
+    this.showZoomControls = true,
     this.onClubTapped,
+    this.onCameraChanged,
     this.height = 300,
     this.enableInteraction = true,
+    this.markerLocation,
+    this.mapPadding,
   });
 
   @override
@@ -30,28 +42,106 @@ class CustomMap extends StatefulWidget {
 }
 
 class _CustomMapState extends State<CustomMap> {
-  final MapController _mapController = MapController();
+  GoogleMapController? _controller;
   final LocationService _locationService = LocationService();
   LatLng? _userLocation;
   bool _isLoadingLocation = false;
+  LatLng? _currentCenter;
+  double _currentZoom = 13.0;
+  BitmapDescriptor? _clubMarkerIcon;
+  BitmapDescriptor? _singleMarkerIcon;
 
   @override
   void initState() {
     super.initState();
+    _currentZoom = widget.zoom;
+    _generateCustomMarkers();
     if (widget.showUserLocation) {
       _loadUserLocation();
     }
   }
 
+  Future<void> _generateCustomMarkers() async {
+    try {
+      final clubIcon = await _buildMarkerBitmap(
+        iconData: Icons.sports_tennis,
+        color: AppColors.primaryBlue,
+      );
+      final singleIcon = await _buildMarkerBitmap(
+        iconData: Icons.location_on,
+        color: AppColors.primaryBlue,
+      );
+      if (mounted) {
+        setState(() {
+          _clubMarkerIcon = clubIcon;
+          _singleMarkerIcon = singleIcon;
+        });
+      }
+    } catch (_) {
+      // Fallback: default Google markers
+    }
+  }
+
+  static Future<BitmapDescriptor> _buildMarkerBitmap({
+    required IconData iconData,
+    required Color color,
+  }) async {
+    const size = 56.0;
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+
+    // Drop shadow
+    final shadowPaint = Paint()
+      ..color = Colors.black.withValues(alpha: 0.25)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
+    canvas.drawCircle(const Offset(size / 2, size / 2 + 2), 22, shadowPaint);
+
+    // Circle background
+    final bgPaint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(const Offset(size / 2, size / 2), 22, bgPaint);
+
+    // Outer white ring
+    final borderPaint = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
+    canvas.drawCircle(const Offset(size / 2, size / 2), 22, borderPaint);
+
+    // Inner icon
+    final textPainter = TextPainter(textDirection: TextDirection.ltr);
+    textPainter.text = TextSpan(
+      text: String.fromCharCode(iconData.codePoint),
+      style: TextStyle(
+        fontSize: 24,
+        fontFamily: iconData.fontFamily,
+        package: iconData.fontPackage,
+        color: Colors.white,
+      ),
+    );
+    textPainter.layout();
+    textPainter.paint(
+      canvas,
+      Offset(
+        size / 2 - textPainter.width / 2,
+        size / 2 - textPainter.height / 2,
+      ),
+    );
+
+    final picture = recorder.endRecording();
+    final img = await picture.toImage(size.toInt(), size.toInt());
+    final byteData = await img.toByteData(format: ui.ImageByteFormat.png);
+    return BitmapDescriptor.bytes(byteData!.buffer.asUint8List());
+  }
+
   @override
   void didUpdateWidget(CustomMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // If the center changed, move the map to the new center
     if (widget.center != null && oldWidget.center != widget.center) {
-      // Use a small delay to ensure the map is ready
-      Future.microtask(() {
-        _mapController.move(widget.center!, widget.zoom);
-      });
+      _controller?.animateCamera(
+        CameraUpdate.newLatLngZoom(widget.center!, widget.zoom),
+      );
     }
   }
 
@@ -67,9 +157,11 @@ class _CustomMapState extends State<CustomMap> {
         _isLoadingLocation = false;
       });
     } else {
-      setState(() {
-        _isLoadingLocation = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isLoadingLocation = false;
+        });
+      }
     }
   }
 
@@ -77,7 +169,53 @@ class _CustomMapState extends State<CustomMap> {
     if (widget.center != null) return widget.center!;
     if (_userLocation != null) return _userLocation!;
     // Default to Madrid coordinates
-    return LatLng(40.4168, -3.7038);
+    return const LatLng(40.4168, -3.7038);
+  }
+
+  void _zoomIn() {
+    _controller?.animateCamera(CameraUpdate.zoomIn());
+  }
+
+  void _zoomOut() {
+    _controller?.animateCamera(CameraUpdate.zoomOut());
+  }
+
+  Set<Marker> _buildMarkers() {
+    final markers = <Marker>{};
+
+    if (widget.clubs != null && widget.clubs!.isNotEmpty) {
+      final icon = _clubMarkerIcon ??
+          BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure);
+
+      for (final club in widget.clubs!) {
+        markers.add(
+          Marker(
+            markerId: MarkerId(club.id),
+            position: LatLng(club.latitude, club.longitude),
+            icon: icon,
+            infoWindow: InfoWindow(
+              title: club.name,
+              snippet: club.address,
+              onTap: () => widget.onClubTapped?.call(club),
+            ),
+            onTap: () => widget.onClubTapped?.call(club),
+          ),
+        );
+      }
+    } else if (widget.markerLocation != null) {
+      final icon = _singleMarkerIcon ??
+          BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure);
+
+      markers.add(
+        Marker(
+          markerId: const MarkerId('single_location_marker'),
+          position: widget.markerLocation!,
+          icon: icon,
+        ),
+      );
+    }
+
+    return markers;
   }
 
   @override
@@ -98,107 +236,50 @@ class _CustomMapState extends State<CustomMap> {
         borderRadius: BorderRadius.circular(16),
         child: Stack(
           children: [
-            FlutterMap(
-              mapController: _mapController,
-              options: MapOptions(
-                initialCenter: _mapCenter,
-                initialZoom: widget.zoom,
-                minZoom: 10.0,
-                maxZoom: 18.0,
-                interactionOptions: InteractionOptions(
-                  flags: widget.enableInteraction 
-                    ? InteractiveFlag.all 
-                    : InteractiveFlag.none,
-                ),
-                onTap: (tapPosition, point) {
-                  // Handle map tap if needed
-                },
+            GoogleMap(
+              // Only pad for widgets that actually cover the map. Google keeps
+              // its logo and controls inside the padded area, and the logo must
+              // stay visible (Google Maps Platform terms), so never use padding
+              // larger than the map to push it out of view.
+              padding: widget.mapPadding ?? EdgeInsets.zero,
+              initialCameraPosition: CameraPosition(
+                target: _mapCenter,
+                zoom: widget.zoom,
               ),
-              children: [
-                // Base map layer with custom styling
-                TileLayer(
-                  urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.padelup.app',
-                  maxZoom: 18,
-                  tileBuilder: (context, child, tile) {
-                    return ColorFiltered(
-                      colorFilter: ColorFilter.matrix([
-                        0.8, 0.1, 0.1, 0, 20,  // Reduce red, add blue tint
-                        0.1, 0.9, 0.1, 0, 10,  // Slightly reduce green
-                        0.2, 0.2, 1.0, 0, 0,   // Enhance blue
-                        0, 0, 0, 1, 0,         // Alpha
-                      ]),
-                      child: child,
-                    );
-                  },
-                ),
-                
-                // Club markers layer
-                if (widget.clubs != null && widget.clubs!.isNotEmpty)
-                  MarkerLayer(
-                    markers: widget.clubs!.map((club) {
-                      // Clubs de la zone (OpenStreetMap, non partenaires) : même pastille, en blanc.
-                      final zone = club.id.startsWith('osm:');
-                      final size = zone ? 34.0 : 40.0;
-                      return Marker(
-                        width: size,
-                        height: size,
-                        point: LatLng(club.latitude, club.longitude),
-                        child: GestureDetector(
-                          onTap: () => widget.onClubTapped?.call(club),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: zone ? AppColors.surface : AppColors.primaryBlue,
-                              shape: BoxShape.circle,
-                              border: zone ? Border.all(color: AppColors.primaryBlue, width: 2) : null,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.primaryBlue.withValues(alpha: zone ? 0.25 : 0.4),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                            ),
-                            child: Icon(
-                              Icons.sports_tennis,
-                              color: zone ? AppColors.primaryBlue : AppColors.textOnPrimary,
-                              size: zone ? 17 : 20,
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-
-                // User location marker
-                if (_userLocation != null && widget.showUserLocation)
-                  MarkerLayer(
-                    markers: [
-                      Marker(
-                        width: 20.0,
-                        height: 20.0,
-                        point: _userLocation!,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: AppColors.secondary,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: AppColors.textOnPrimary,
-                              width: 3,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.secondary.withValues(alpha: 0.4),
-                                blurRadius: 8,
-                                offset: const Offset(0, 2),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
+              minMaxZoomPreference: MinMaxZoomPreference(
+                widget.minZoom,
+                widget.maxZoom,
+              ),
+              myLocationEnabled: widget.showUserLocation,
+              myLocationButtonEnabled: false,
+              zoomControlsEnabled: false,
+              mapToolbarEnabled: false,
+              compassEnabled: true,
+              scrollGesturesEnabled: widget.enableInteraction,
+              zoomGesturesEnabled: widget.enableInteraction,
+              rotateGesturesEnabled: widget.enableInteraction,
+              tiltGesturesEnabled: widget.enableInteraction,
+              markers: _buildMarkers(),
+              onMapCreated: (controller) {
+                _controller = controller;
+              },
+              onCameraMove: (position) {
+                _currentCenter = position.target;
+                _currentZoom = position.zoom;
+              },
+              onCameraIdle: () async {
+                if (_currentCenter != null && widget.onCameraChanged != null) {
+                  LatLngBounds? bounds;
+                  try {
+                    bounds = await _controller?.getVisibleRegion();
+                  } catch (_) {}
+                  widget.onCameraChanged!(
+                    _currentCenter!,
+                    _currentZoom,
+                    bounds,
+                  );
+                }
+              },
             ),
 
             // Loading overlay
@@ -229,24 +310,81 @@ class _CustomMapState extends State<CustomMap> {
                 ),
               ),
 
-            // Locate user button
-            if (widget.showUserLocation)
-              Positioned(
-                bottom: 16,
-                right: 16,
-                child: FloatingActionButton(
-                  mini: true,
-                  backgroundColor: AppColors.surface,
-                  foregroundColor: AppColors.primaryBlue,
-                  onPressed: _centerOnUserLocation,
-                  heroTag: "locate_user",
-                  child: Icon(
-                    _userLocation != null 
-                        ? Icons.my_location 
-                        : Icons.location_searching,
-                  ),
-                ),
+            // Map Controls (Zoom In/Out and Locate User), kept above whatever
+            // covers the bottom of the map (see mapPadding).
+            Positioned(
+              bottom: 16 + (widget.mapPadding?.bottom ?? 0),
+              right: 16,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.showZoomControls && widget.enableInteraction) ...[
+                    Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.15),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+                              onTap: _zoomIn,
+                              child: const Padding(
+                                padding: EdgeInsets.all(8.0),
+                                child: Icon(Icons.add, color: AppColors.primaryBlue, size: 22),
+                              ),
+                            ),
+                          ),
+                          Container(
+                            height: 1,
+                            width: 28,
+                            color: AppColors.border,
+                          ),
+                          Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              borderRadius: const BorderRadius.vertical(bottom: Radius.circular(12)),
+                              onTap: _zoomOut,
+                              child: const Padding(
+                                padding: EdgeInsets.all(8.0),
+                                child: Icon(Icons.remove, color: AppColors.primaryBlue, size: 22),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+
+                  // Locate user button
+                  if (widget.showUserLocation)
+                    FloatingActionButton(
+                      mini: true,
+                      backgroundColor: AppColors.surface,
+                      foregroundColor: AppColors.primaryBlue,
+                      onPressed: _centerOnUserLocation,
+                      heroTag: "locate_user_${widget.key ?? DateTime.now().millisecondsSinceEpoch}",
+                      elevation: 3,
+                      child: Icon(
+                        _userLocation != null 
+                            ? Icons.my_location 
+                            : Icons.location_searching,
+                      ),
+                    ),
+                ],
               ),
+            ),
           ],
         ),
       ),
@@ -255,11 +393,15 @@ class _CustomMapState extends State<CustomMap> {
 
   void _centerOnUserLocation() async {
     if (_userLocation != null) {
-      _mapController.move(_userLocation!, 15.0);
+      _controller?.animateCamera(
+        CameraUpdate.newLatLngZoom(_userLocation!, 15.0),
+      );
     } else {
       await _loadUserLocation();
       if (_userLocation != null) {
-        _mapController.move(_userLocation!, 15.0);
+        _controller?.animateCamera(
+          CameraUpdate.newLatLngZoom(_userLocation!, 15.0),
+        );
       }
     }
   }

@@ -1,6 +1,7 @@
 import '../core/services/http_service.dart';
 import '../core/config/api_config.dart';
 import '../shared/models/friend_request_model.dart';
+import '../core/constants/app_messages.dart';
 
 class FriendService {
   static FriendService? _instance;
@@ -12,20 +13,14 @@ class FriendService {
     return _instance!;
   }
 
-  // Get friends list
-  Future<Map<String, dynamic>> getFriends() async {
+  // Get friends list with optional search
+  Future<Map<String, dynamic>> getFriends({String? search}) async {
     try {
-      final response = await HttpService.getList(ApiConfig.friends);
+      final endpoint = (search != null && search.isNotEmpty)
+          ? '${ApiConfig.friends}?q=${Uri.encodeComponent(search)}'
+          : ApiConfig.friends;
+      final response = await HttpService.getList(endpoint);
 
-      // Debug: Print the response
-      print('=== FRIENDS API RESPONSE ===');
-      print('Response: $response');
-      if (response.isNotEmpty) {
-        print('First item: ${response[0]}');
-      }
-      print('===========================');
-
-      // Response is an array of friendships
       final friendsList = response
           .map((json) => Friendship.fromJson(json as Map<String, dynamic>))
           .toList();
@@ -35,8 +30,54 @@ class FriendService {
         'friends': friendsList,
       };
     } catch (e) {
-      print('Error getting friends: $e');
-      return {'success': false, 'message': 'Failed to get friends: $e'};
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible de charger vos amis. Veuillez réessayer.")};
+    }
+  }
+
+  // Get friend suggestions (paginated, with optional search)
+  Future<Map<String, dynamic>> getFriendSuggestions({
+    int page = 1,
+    int pageSize = 10,
+    String? search,
+  }) async {
+    try {
+      final buffer = StringBuffer('${ApiConfig.friendSuggestions}?page=$page&page_size=$pageSize');
+      if (search != null && search.trim().isNotEmpty) {
+        buffer.write('&q=${Uri.encodeComponent(search.trim())}');
+      }
+
+      final response = await HttpService.get(buffer.toString());
+
+      if (response.containsKey('error')) {
+        return {'success': false, 'message': response['error']};
+      }
+
+      final list = (response['suggestions'] as List?)
+          ?.map((json) => FriendSuggestion.fromJson(json as Map<String, dynamic>))
+          .toList() ?? [];
+
+      return {
+        'success': true,
+        'suggestions': list,
+        'page': response['page'] ?? page,
+        'pageSize': response['page_size'] ?? pageSize,
+        'total': response['total'] ?? list.length,
+        'hasMore': response['has_more'] ?? false,
+      };
+    } catch (e) {
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible de charger les suggestions. Veuillez réessayer.")};
+    }
+  }
+
+  // Search users globally (by username, full name, email)
+  Future<List<Map<String, dynamic>>> searchUsers(String query) async {
+    try {
+      if (query.trim().isEmpty) return [];
+      final endpoint = '${ApiConfig.userSearch}?q=${Uri.encodeComponent(query.trim())}';
+      final response = await HttpService.getList(endpoint);
+      return response.map((item) => item as Map<String, dynamic>).toList();
+    } catch (e) {
+      return [];
     }
   }
 
@@ -63,7 +104,7 @@ class FriendService {
         'sent': sent,
       };
     } catch (e) {
-      return {'success': false, 'message': 'Failed to get friend requests: $e'};
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible de charger vos demandes d'ami. Veuillez réessayer.")};
     }
   }
 
@@ -89,11 +130,11 @@ class FriendService {
 
       return {
         'success': true,
-        'message': 'Friend request sent successfully',
+        'message': "Demande d'ami envoyée.",
         'friend_request': friendRequest,
       };
     } catch (e) {
-      return {'success': false, 'message': 'Failed to send friend request: $e'};
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible d'envoyer la demande d'ami. Veuillez réessayer.")};
     }
   }
 
@@ -114,7 +155,7 @@ class FriendService {
         'message': response['message'] ?? 'Friend request accepted',
       };
     } catch (e) {
-      return {'success': false, 'message': 'Failed to accept friend request: $e'};
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible d'accepter la demande d'ami. Veuillez réessayer.")};
     }
   }
 
@@ -135,7 +176,7 @@ class FriendService {
         'message': response['message'] ?? 'Friend request rejected',
       };
     } catch (e) {
-      return {'success': false, 'message': 'Failed to reject friend request: $e'};
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible de refuser la demande d'ami. Veuillez réessayer.")};
     }
   }
 
@@ -155,7 +196,7 @@ class FriendService {
         'message': response['message'] ?? 'Friend removed successfully',
       };
     } catch (e) {
-      return {'success': false, 'message': 'Failed to remove friend: $e'};
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible de retirer cet ami. Veuillez réessayer.")};
     }
   }
 
@@ -168,7 +209,7 @@ class FriendService {
       final requestsResult = await getFriendRequests();
 
       if (!friendsResult['success'] || !requestsResult['success']) {
-        return {'success': false, 'message': 'Failed to check friendship status'};
+        return {'success': false, 'message': "Impossible de vérifier le statut d'amitié. Veuillez réessayer."};
       }
 
       // Check if already friends
@@ -207,7 +248,7 @@ class FriendService {
         'can_send_request': !hasReceivedRequest && !hasSentRequest,
       };
     } catch (e) {
-      return {'success': false, 'message': 'Failed to check friendship status: $e'};
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible de vérifier le statut d'amitié. Veuillez réessayer.")};
     }
   }
 }

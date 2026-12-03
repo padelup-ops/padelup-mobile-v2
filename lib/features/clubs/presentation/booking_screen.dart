@@ -1,9 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../shared/models/club_model.dart';
+import '../../../core/services/http_service.dart';
+import '../../../core/config/api_config.dart';
+import '../../../core/services/storage_service.dart';
+import '../../../shared/utils/profile_completion_guard.dart';
+import '../../../shared/widgets/app_snackbar.dart';
 
 class BookingScreen extends StatefulWidget {
   final ClubModel club;
@@ -60,37 +67,41 @@ class _BookingScreenState extends State<BookingScreen> {
 
   Widget _buildClubHeader() {
     return Container(
-      margin: const EdgeInsets.all(24.0),
+      margin: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+        boxShadow: AppShadows.cardShadow,
       ),
       child: Row(
         children: [
-          Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              color: AppColors.primaryBlue.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-              image: (widget.club.images.isNotEmpty || (widget.club.primaryPhoto != null && widget.club.primaryPhoto!.isNotEmpty))
-                  ? DecorationImage(
-                      image: NetworkImage(widget.club.images.isNotEmpty ? widget.club.images.first : widget.club.primaryPhoto!),
-                      fit: BoxFit.cover,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Container(
+              width: 60,
+              height: 60,
+              decoration: BoxDecoration(
+                color: AppColors.inputFill,
+                borderRadius: BorderRadius.circular(14),
+                image: (widget.club.images.isNotEmpty || (widget.club.primaryPhoto != null && widget.club.primaryPhoto!.isNotEmpty))
+                    ? DecorationImage(
+                        image: NetworkImage(widget.club.images.isNotEmpty ? widget.club.images.first : widget.club.primaryPhoto!),
+                        fit: BoxFit.cover,
+                      )
+                    : null,
+              ),
+              child: (widget.club.images.isEmpty && (widget.club.primaryPhoto == null || widget.club.primaryPhoto!.isEmpty))
+                  ? const Icon(
+                      Symbols.sports_tennis_rounded,
+                      color: AppColors.black,
+                      size: 26,
                     )
                   : null,
             ),
-            child: (widget.club.images.isEmpty && (widget.club.primaryPhoto == null || widget.club.primaryPhoto!.isEmpty))
-                ? Icon(
-                    Icons.sports_tennis,
-                    color: AppColors.primaryBlue,
-                    size: 24,
-                  )
-                : null,
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -98,7 +109,7 @@ class _BookingScreenState extends State<BookingScreen> {
                 Text(
                   widget.club.name,
                   style: AppTextStyles.h6.copyWith(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -211,98 +222,150 @@ class _BookingScreenState extends State<BookingScreen> {
             style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 16),
-          Column(
-            children: widget.club.courts.map((court) {
-              final isSelected = court.id == _selectedCourt?.id;
-              
-              return GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _selectedCourt = court;
-                    _selectedTimeSlot = null; // Reset time selection
-                  });
-                },
-                child: Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.all(16),
+          widget.club.courts.isEmpty
+              ? Container(
+                  padding: const EdgeInsets.all(24),
+                  width: double.infinity,
                   decoration: BoxDecoration(
-                    color: isSelected ? AppColors.primaryBlue.withValues(alpha: 0.1) : AppColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: isSelected ? AppColors.primaryBlue : AppColors.border,
-                      width: isSelected ? 2 : 1,
-                    ),
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: AppColors.cardBorder, width: 1.2),
+                    boxShadow: AppShadows.cardShadow,
                   ),
-                  child: Row(
+                  child: Column(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: court.isIndoor
-                              ? AppColors.primaryBlue.withValues(alpha: 0.2)
-                              : AppColors.secondary.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(8),
+                        padding: const EdgeInsets.all(16),
+                        decoration: const BoxDecoration(
+                          color: AppColors.inputFill,
+                          shape: BoxShape.circle,
                         ),
-                        child: Icon(
-                          court.isIndoor ? Icons.home : Icons.wb_sunny,
-                          color: court.isIndoor ? AppColors.primaryBlue : AppColors.secondary,
-                          size: 20,
+                        child: const Icon(
+                          Symbols.sports_tennis_rounded,
+                          size: 36,
+                          color: AppColors.black,
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                      const SizedBox(height: 12),
+                      Text(
+                        'Aucun terrain disponible',
+                        style: AppTextStyles.labelLarge.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Ce club ne dispose d\'aucun terrain pour le moment.',
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.textTertiary,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
+                )
+              : Column(
+                  children: widget.club.courts.map((court) {
+                    final isSelected = court.id == _selectedCourt?.id;
+                    
+                    return GestureDetector(
+                      onTap: () {
+                        setState(() {
+                          _selectedCourt = court;
+                          _selectedTimeSlot = null; // Reset time selection
+                        });
+                      },
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: isSelected ? AppColors.black : AppColors.cardBorder,
+                            width: isSelected ? 2 : 1.2,
+                          ),
+                          boxShadow: isSelected ? AppShadows.elevatedCardShadow : AppShadows.cardShadow,
+                        ),
+                        child: Row(
                           children: [
-                            Text(
-                              court.name,
-                              style: AppTextStyles.labelLarge.copyWith(
-                                fontWeight: FontWeight.w600,
-                                color: isSelected ? AppColors.primaryBlue : AppColors.textPrimary,
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                color: isSelected ? AppColors.primary : AppColors.inputFill,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                court.isIndoor ? Symbols.roofing_rounded : Symbols.wb_sunny_rounded,
+                                color: AppColors.black,
+                                size: 22,
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${court.type} • ${court.isIndoor ? 'Intérieur' : 'Extérieur'}',
-                              style: AppTextStyles.bodySmall.copyWith(
-                                color: AppColors.textTertiary,
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    court.name,
+                                    style: AppTextStyles.labelLarge.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    '${court.type} • ${court.isIndoor ? 'Intérieur' : 'Extérieur'}',
+                                    style: AppTextStyles.bodySmall.copyWith(
+                                      color: AppColors.textTertiary,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: isSelected ? AppColors.primary : AppColors.inputFill,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    '${court.pricePerHour.toInt()} €/h',
+                                    style: AppTextStyles.labelMedium.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppColors.black,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (isSelected) ...[
+                              const SizedBox(width: 10),
+                              Container(
+                                width: 22,
+                                height: 22,
+                                decoration: const BoxDecoration(
+                                  color: AppColors.black,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.check,
+                                  color: AppColors.primary,
+                                  size: 14,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '€${court.pricePerHour.toInt()}/hr',
-                            style: AppTextStyles.labelMedium.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: isSelected ? AppColors.primaryBlue : AppColors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            'par heure',
-                            style: AppTextStyles.labelSmall.copyWith(
-                              color: AppColors.textTertiary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      if (isSelected) ...[
-                        const SizedBox(width: 8),
-                        Icon(
-                          Icons.check_circle,
-                          color: AppColors.primaryBlue,
-                          size: 20,
-                        ),
-                      ],
-                    ],
-                  ),
+                    );
+                  }).toList(),
                 ),
-              );
-            }).toList(),
-          ),
         ],
       ),
     );
@@ -326,8 +389,10 @@ class _BookingScreenState extends State<BookingScreen> {
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
+            // 3 columns on every phone width; more, same-sized slots on
+            // wide screens (unfolded foldables, tablets) instead of huge ones.
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 120,
               childAspectRatio: 2.5,
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
@@ -395,15 +460,16 @@ class _BookingScreenState extends State<BookingScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+        boxShadow: AppShadows.cardShadow,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Résumé de la réservation',
-            style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w600),
+            style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 16),
           _buildSummaryRow('Date', DateFormat('EEEE, MMMM d').format(_selectedDate)),
@@ -431,16 +497,31 @@ class _BookingScreenState extends State<BookingScreen> {
             label,
             style: AppTextStyles.bodyMedium.copyWith(
               color: AppColors.textSecondary,
-              fontWeight: isTotal ? FontWeight.w600 : FontWeight.w500,
+              fontWeight: isTotal ? FontWeight.w700 : FontWeight.w500,
             ),
           ),
-          Text(
-            value,
-            style: AppTextStyles.bodyMedium.copyWith(
-              fontWeight: FontWeight.w600,
-              color: isTotal ? AppColors.primaryBlue : AppColors.textPrimary,
-            ),
-          ),
+          isTotal
+              ? Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    value,
+                    style: AppTextStyles.labelLarge.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.black,
+                    ),
+                  ),
+                )
+              : Text(
+                  value,
+                  style: AppTextStyles.bodyMedium.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
         ],
       ),
     );
@@ -474,17 +555,85 @@ class _BookingScreenState extends State<BookingScreen> {
   Future<void> _handleBooking() async {
     if (_selectedCourt == null || _selectedTimeSlot == null) return;
 
+    if (!ProfileCompletionGuard.check(context, actionName: 'réserver un terrain')) {
+      return;
+    }
+
     setState(() {
       _isLoading = true;
     });
 
-    // Simulate booking process
-    await Future.delayed(const Duration(seconds: 2));
+    final userId = StorageService.getUserId();
+    if (userId == null) {
+      setState(() {
+        _isLoading = false;
+      });
+      AppSnackBar.error(
+        context,
+        'Veuillez vous connecter pour réserver un terrain.',
+      );
+      return;
+    }
+
+    final String formattedDate = DateFormat('yyyy-MM-dd').format(_selectedDate);
+
+    final Map<String, dynamic> payload = {
+      'user': userId,
+      'court': int.tryParse(_selectedCourt!.id) ?? _selectedCourt!.id,
+      'date': formattedDate,
+      'start_time': _selectedTimeSlot,
+      'end_time': _getEndTime(_selectedTimeSlot!),
+    };
+
+    debugPrint('================ BOOKING REQUEST ================');
+    debugPrint('Endpoint: ${ApiConfig.bookings}');
+    debugPrint('Payload: $payload');
+    debugPrint('=================================================');
+
+    final response = await HttpService.post(
+      ApiConfig.bookings,
+      body: payload,
+    );
+
+    debugPrint('================ BOOKING RESPONSE ================');
+    debugPrint('Response: $response');
+    debugPrint('==================================================');
 
     if (mounted) {
       setState(() {
         _isLoading = false;
       });
+
+      if (response.containsKey('error')) {
+        final errorData = response['error'];
+        final isProfileIncomplete = response['profile_incomplete'] == true ||
+            (errorData is Map && errorData['profile_incomplete'] == true) ||
+            errorData.toString().toLowerCase().contains('profil');
+
+        if (isProfileIncomplete) {
+          ProfileCompletionGuard.showIncompleteProfileDialog(context, actionName: 'réserver un terrain');
+          return;
+        }
+
+        String errorMessage =
+            'Impossible de finaliser la réservation. Veuillez réessayer.';
+        if (errorData is String) {
+          errorMessage = errorData;
+        } else if (errorData is Map) {
+          if (errorData.containsKey('detail') && errorData['detail'] != null) {
+            errorMessage = errorData['detail'].toString();
+          } else if (errorData.containsKey('non_field_errors') && errorData['non_field_errors'] != null) {
+            final val = errorData['non_field_errors'];
+            errorMessage = val is List ? val.first.toString() : val.toString();
+          } else if (errorData.isNotEmpty) {
+            final firstVal = errorData.values.first;
+            errorMessage = firstVal is List ? firstVal.first.toString() : firstVal.toString();
+          }
+        }
+
+        AppSnackBar.error(context, errorMessage);
+        return;
+      }
 
       // Show success dialog
       showDialog(

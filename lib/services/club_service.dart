@@ -112,6 +112,112 @@ class ClubService {
     }
   }
 
+  // Get clubs for a specific area / bounding box or coordinate radius (for lazy map explorer)
+  Future<List<ClubModel>> getClubsInArea({
+    double? lat,
+    double? lng,
+    double? maxDistanceKm,
+    double? minLat,
+    double? maxLat,
+    double? minLng,
+    double? maxLng,
+    int pageSize = 50,
+    String? search,
+    String? city,
+    bool? isPartner,
+  }) async {
+    try {
+      final queryParams = <String, String>{
+        'page_size': pageSize.toString(),
+      };
+      if (lat != null) queryParams['lat'] = lat.toString();
+      if (lng != null) queryParams['lng'] = lng.toString();
+      if (maxDistanceKm != null) queryParams['max_distance'] = maxDistanceKm.toString();
+      if (minLat != null) queryParams['min_lat'] = minLat.toString();
+      if (maxLat != null) queryParams['max_lat'] = maxLat.toString();
+      if (minLng != null) queryParams['min_lng'] = minLng.toString();
+      if (maxLng != null) queryParams['max_lng'] = maxLng.toString();
+      if (search != null && search.isNotEmpty) queryParams['search'] = search;
+      if (city != null && city.isNotEmpty) queryParams['city'] = city;
+      if (isPartner != null) queryParams['is_partner'] = isPartner.toString();
+
+      final response = await HttpService.getList(
+        ApiConfig.clubs,
+        queryParams: queryParams,
+        requireAuth: false,
+      );
+
+      return response.map((json) => ClubModel.fromJson(json)).toList();
+    } catch (e) {
+      return [];
+    }
+  }
+
+  // Get paginated clubs with filters
+  Future<Map<String, dynamic>> getClubsPaginated({
+    int page = 1,
+    int pageSize = 10,
+    String? search,
+    String? city,
+    bool? isPartner,
+    double? minRating,
+    double? lat,
+    double? lng,
+    double? maxDistanceKm,
+  }) async {
+    try {
+      final queryParams = <String, String>{
+        'page': page.toString(),
+        'page_size': pageSize.toString(),
+      };
+      if (search != null && search.trim().isNotEmpty) {
+        queryParams['search'] = search.trim();
+      }
+      if (city != null && city.trim().isNotEmpty) {
+        queryParams['city'] = city.trim();
+      }
+      if (isPartner != null) {
+        queryParams['is_partner'] = isPartner.toString();
+      }
+      if (minRating != null) {
+        queryParams['min_rating'] = minRating.toString();
+      }
+      if (lat != null) {
+        queryParams['lat'] = lat.toString();
+      }
+      if (lng != null) {
+        queryParams['lng'] = lng.toString();
+      }
+      if (maxDistanceKm != null) {
+        queryParams['max_distance'] = maxDistanceKm.toString();
+      }
+
+      final response = await HttpService.get(
+        ApiConfig.clubs,
+        queryParams: queryParams,
+        requireAuth: false,
+      );
+
+      if (response.containsKey('error')) {
+        return {'clubs': <ClubModel>[], 'hasMore': false, 'total': 0};
+      }
+
+      final dynamic resultsRaw = response['results'] ?? response['data'] ?? (response is List ? response : []);
+      final List<dynamic> results = resultsRaw is List ? resultsRaw : [];
+      final total = response['count'] is int ? response['count'] as int : results.length;
+      final hasMore = response['next'] != null;
+      final clubs = results.map((json) => ClubModel.fromJson(json as Map<String, dynamic>)).toList();
+
+      return {
+        'clubs': clubs,
+        'hasMore': hasMore,
+        'total': total,
+      };
+    } catch (e) {
+      return {'clubs': <ClubModel>[], 'hasMore': false, 'total': 0};
+    }
+  }
+
   // Get club details by ID
   Future<ClubModel?> getClubById(int clubId) async {
     try {

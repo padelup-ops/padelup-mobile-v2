@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import '../../../shared/models/user_model.dart';
 import '../../../shared/models/friend_request_model.dart';
+import '../../../core/constants/app_messages.dart';
 import '../../../core/constants/tier_constants.dart';
 import '../../../core/services/http_service.dart';
 import '../../../core/config/api_config.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../services/friend_service.dart';
+import '../../../shared/widgets/app_snackbar.dart';
 
 class PlayerProfileViewScreen extends StatefulWidget {
   final String userId;
@@ -102,7 +105,10 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
     } catch (e) {
       print('Error loading user profile: $e');
       setState(() {
-        _error = 'Failed to load profile: $e';
+        _error = AppMessages.fromException(
+          e,
+          "Nous n'avons pas pu récupérer les informations de ce joueur. Veuillez réessayer.",
+        );
         _isLoading = false;
       });
     }
@@ -124,18 +130,15 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
           _requestSentByMe = true;
           _pendingRequestId = result['friend_request']?.id;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? 'Demande d\'ami envoyée'),
-            backgroundColor: AppColors.success,
-          ),
+        AppSnackBar.success(
+          context,
+          result['message'] ?? "Demande d'ami envoyée.",
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? 'Échec de l\'envoi de la demande d\'ami'),
-            backgroundColor: AppColors.error,
-          ),
+        AppSnackBar.error(
+          context,
+          result['message'] ??
+              "Impossible d'envoyer la demande d'ami. Veuillez réessayer.",
         );
       }
     }
@@ -157,18 +160,15 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
           _hasPendingRequest = false;
           _pendingRequestId = null;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? 'Demande d\'ami acceptée'),
-            backgroundColor: AppColors.success,
-          ),
+        AppSnackBar.success(
+          context,
+          result['message'] ?? "Demande d'ami acceptée.",
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? 'Échec de l\'acceptation de la demande d\'ami'),
-            backgroundColor: AppColors.error,
-          ),
+        AppSnackBar.error(
+          context,
+          result['message'] ??
+              "Impossible d'accepter cette demande d'ami. Veuillez réessayer.",
         );
       }
     }
@@ -208,18 +208,15 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
         setState(() {
           _isFriend = false;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? 'Ami retiré avec succès'),
-            backgroundColor: AppColors.success,
-          ),
+        AppSnackBar.success(
+          context,
+          result['message'] ?? 'Ce joueur ne fait plus partie de vos amis.',
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? 'Échec du retrait de l\'ami'),
-            backgroundColor: AppColors.error,
-          ),
+        AppSnackBar.error(
+          context,
+          result['message'] ??
+              'Impossible de retirer ce joueur de vos amis. Veuillez réessayer.',
         );
       }
     }
@@ -347,9 +344,9 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
 
   Widget _buildProfileContent() {
     final user = _user!;
-    final createdTier = TierConstants.getTierInfo(user.skillLevel);
+    final createdTier = TierConstants.getTierInfo(user.skillLevel, user.evaluationType);
     final communityTier = user.publicSkillLevel != null
-        ? TierConstants.getTierFromRating(user.publicSkillLevel!)
+        ? TierConstants.getTierFromRating(user.publicSkillLevel!, user.evaluationType)
         : null;
 
     return SingleChildScrollView(
@@ -473,36 +470,92 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
 
           const SizedBox(height: 16),
 
-          // Verified badge
-          if (user.isVerified)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppColors.primaryBlue.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: AppColors.primaryBlue.withValues(alpha: 0.2),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              // Level Badge
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: displayTier.color.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: displayTier.color.withValues(alpha: 0.2),
+                  ),
+                ),
+                child: Text(
+                  'Niveau ${user.skillLevel}/${user.maxScale}',
+                  style: AppTextStyles.labelMedium.copyWith(
+                    color: displayTier.color,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.verified,
-                    color: AppColors.primaryBlue,
-                    size: 16,
+
+              // Handedness Badge
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: (user.rightHanded ? AppColors.primaryBlue : AppColors.secondary).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: (user.rightHanded ? AppColors.primaryBlue : AppColors.secondary).withValues(alpha: 0.2),
                   ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Joueur vérifié',
-                    style: AppTextStyles.labelMedium.copyWith(
-                      color: AppColors.primaryBlue,
-                      fontWeight: FontWeight.w600,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.sports_tennis_outlined,
+                      color: user.rightHanded ? AppColors.primaryBlue : AppColors.secondary,
+                      size: 14,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      user.rightHanded ? 'À droite' : 'À gauche',
+                      style: AppTextStyles.labelMedium.copyWith(
+                        color: user.rightHanded ? AppColors.primaryBlue : AppColors.secondary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Verified Badge
+              if (user.isVerified)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryBlue.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: AppColors.primaryBlue.withValues(alpha: 0.2),
                     ),
                   ),
-                ],
-              ),
-            ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.verified,
+                        color: AppColors.primaryBlue,
+                        size: 14,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Joueur vérifié',
+                        style: AppTextStyles.labelMedium.copyWith(
+                          color: AppColors.primaryBlue,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
 
           // Friend button
           if (!_isOwnProfile) ...[
@@ -697,8 +750,9 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: AppColors.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: AppColors.border),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.cardBorder, width: 1.2),
+                boxShadow: AppShadows.cardShadow,
               ),
               child: Row(
                 children: [
@@ -934,31 +988,32 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+        boxShadow: AppShadows.cardShadow,
       ),
       child: Column(
         children: [
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
+              color: AppColors.inputFill,
+              borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(icon, color: color, size: 28),
+            child: Icon(icon, color: AppColors.black, size: 26),
           ),
           const SizedBox(height: 12),
           Text(
             value,
             style: AppTextStyles.h4.copyWith(
-              fontWeight: FontWeight.w700,
-              color: color,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             label,
-            style: AppTextStyles.bodySmall,
+            style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
             textAlign: TextAlign.center,
           ),
         ],

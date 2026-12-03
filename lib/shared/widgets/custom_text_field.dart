@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 
@@ -98,8 +99,8 @@ class _CustomTextFieldState extends State<CustomTextField> {
               color: widget.errorText != null
                   ? AppColors.error
                   : _isFocused
-                      ? AppColors.primaryBlue
-                      : AppColors.textSecondary,
+                      ? AppColors.secondary
+                      : AppColors.textPrimary,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -107,16 +108,8 @@ class _CustomTextFieldState extends State<CustomTextField> {
         ],
         Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: _isFocused
-                ? [
-                    BoxShadow(
-                      color: AppColors.primaryBlue.withValues(alpha: 0.1),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ]
-                : null,
+            borderRadius: BorderRadius.circular(16),
+            color: widget.enabled ? AppColors.inputFill : const Color(0xFFEEEEEE),
           ),
           child: TextFormField(
             controller: widget.controller,
@@ -131,68 +124,60 @@ class _CustomTextFieldState extends State<CustomTextField> {
             textCapitalization: widget.textCapitalization,
             style: AppTextStyles.bodyMedium.copyWith(
               color: widget.enabled ? AppColors.textPrimary : AppColors.textTertiary,
+              fontWeight: FontWeight.w500,
             ),
             decoration: InputDecoration(
               hintText: widget.hint,
               helperText: widget.helperText,
               errorText: widget.errorText,
               filled: true,
-              fillColor: widget.enabled ? AppColors.surface : AppColors.divider,
+              fillColor: Colors.transparent, // Fill handled by container
               prefixIcon: widget.prefixIcon,
               suffixIcon: widget.obscureText
                   ? IconButton(
                       icon: Icon(
-                        _isObscured ? Icons.visibility_off : Icons.visibility,
+                        _isObscured ? Symbols.visibility_off_rounded : Symbols.visibility_rounded,
                         color: AppColors.textTertiary,
-                        size: 20,
+                        size: 22,
                       ),
                       onPressed: _toggleObscureText,
                     )
                   : widget.suffixIcon,
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: AppColors.border,
-                  width: 1,
-                ),
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
               ),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: AppColors.border,
-                  width: 1,
-                ),
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: AppColors.primaryBlue,
-                  width: 2,
+                borderRadius: BorderRadius.circular(16),
+                borderSide: const BorderSide(
+                  color: AppColors.secondary,
+                  width: 1.5,
                 ),
               ),
               errorBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: const BorderSide(
                   color: AppColors.error,
-                  width: 1,
+                  width: 1.5,
                 ),
               ),
               focusedErrorBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
+                borderRadius: BorderRadius.circular(16),
+                borderSide: const BorderSide(
                   color: AppColors.error,
                   width: 2,
                 ),
               ),
               disabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: AppColors.divider,
-                  width: 1,
-                ),
+                borderRadius: BorderRadius.circular(16),
+                borderSide: BorderSide.none,
               ),
               contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
+                horizontal: 18,
                 vertical: 16,
               ),
               hintStyle: AppTextStyles.bodyMedium.copyWith(

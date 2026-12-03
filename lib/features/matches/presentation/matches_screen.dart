@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import '../../../core/constants/app_messages.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../shared/widgets/app_snackbar.dart';
 import '../../../shared/widgets/custom_button.dart';
+import '../../../shared/widgets/match_card.dart';
 import '../../../services/match_service.dart';
 import '../../../services/auth_service.dart';
+import '../../../services/deep_link_service.dart';
 import '../../../shared/models/match_model.dart';
 import 'create_match_screen.dart';
 import 'match_detail_screen.dart';
+import '../../../shared/utils/profile_completion_guard.dart';
 
 class MatchesScreen extends StatefulWidget {
   const MatchesScreen({super.key});
@@ -34,13 +40,21 @@ class _MatchesScreenState extends State<MatchesScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    _tabController.addListener(_handleTabSelection);
     _loadMatches();
   }
 
   @override
   void dispose() {
+    _tabController.removeListener(_handleTabSelection);
     _tabController.dispose();
     super.dispose();
+  }
+
+  void _handleTabSelection() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   Future<void> _loadMatches() async {
@@ -92,6 +106,11 @@ class _MatchesScreenState extends State<MatchesScreen>
         elevation: 0,
         actions: [
           IconButton(
+            icon: const Icon(Icons.qr_code, color: AppColors.textSecondary),
+            onPressed: _showJoinByCodeDialog,
+            tooltip: 'Rejoindre via code',
+          ),
+          IconButton(
             icon: Icon(
               Icons.filter_list,
               color: _hasActiveFilters()
@@ -139,21 +158,29 @@ class _MatchesScreenState extends State<MatchesScreen>
                 ),
               ],
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.of(context)
-              .push(
-                MaterialPageRoute(
-                  builder: (context) => const CreateMatchScreen(),
-                ),
-              )
-              .then((_) => _loadMatches()); // Refresh matches after creating
-        },
-        backgroundColor: AppColors.primaryBlue,
-        foregroundColor: AppColors.textOnPrimary,
-        icon: const Icon(Icons.add),
-        label: Text('Créer un match', style: AppTextStyles.buttonMedium),
-      ),
+      floatingActionButton: (!_isLoading && _tabController.index == 0 && _createdMatches.isEmpty)
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 84),
+              child: FloatingActionButton.extended(
+                onPressed: () {
+                  if (!ProfileCompletionGuard.check(context, actionName: 'créer un match')) {
+                    return;
+                  }
+                  Navigator.of(context)
+                      .push(
+                        MaterialPageRoute(
+                          builder: (context) => const CreateMatchScreen(),
+                        ),
+                      )
+                      .then((_) => _loadMatches()); // Refresh matches after creating
+                },
+                backgroundColor: AppColors.primaryBlue,
+                foregroundColor: AppColors.textOnPrimary,
+                icon: const Icon(Icons.add),
+                label: Text('Créer un match', style: AppTextStyles.buttonMedium),
+              ),
+            ),
     );
   }
 
@@ -186,6 +213,9 @@ class _MatchesScreenState extends State<MatchesScreen>
                       text: 'Créez votre premier match',
                       isExpanded: false,
                       onPressed: () {
+                        if (!ProfileCompletionGuard.check(context, actionName: 'créer un match')) {
+                          return;
+                        }
                         Navigator.of(context)
                             .push(
                               MaterialPageRoute(
@@ -207,7 +237,7 @@ class _MatchesScreenState extends State<MatchesScreen>
     return RefreshIndicator(
       onRefresh: _loadMatches,
       child: ListView.builder(
-        padding: const EdgeInsets.all(24.0),
+        padding: const EdgeInsets.fromLTRB(24, 24, 24, 160),
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: matches.length,
         itemBuilder: (context, index) {
@@ -219,312 +249,11 @@ class _MatchesScreenState extends State<MatchesScreen>
 
   Widget _buildMatchCard(MatchModel match, {bool isCreatedTab = false}) {
     final currentUserId = AuthService.instance.currentUser?.id ?? '';
-    final isMyMatch = match.organizerId == currentUserId;
-    final isJoined = match.players.any((p) => p.userId == currentUserId);
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => _navigateToMatchDetail(match),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _getMatchTypeColor(
-                          match.type,
-                        ).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        match.type.name.toUpperCase(),
-                        style: AppTextStyles.labelSmall.copyWith(
-                          color: _getMatchTypeColor(match.type),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    if (isMyMatch)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.warning.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'ORGANISATEUR',
-                          style: AppTextStyles.labelSmall.copyWith(
-                            color: AppColors.warning,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 9,
-                          ),
-                        ),
-                      ),
-                    if (!isMyMatch && isJoined)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppColors.secondary.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'REJOINT',
-                          style: AppTextStyles.labelSmall.copyWith(
-                            color: AppColors.secondary,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 9,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  match.title,
-                  style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w600),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.location_on,
-                      size: 16,
-                      color: AppColors.textTertiary,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        match.location.clubName,
-                        style: AppTextStyles.bodyMedium.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    _buildInfoChip(
-                      Icons.schedule,
-                      '${match.dateTime.day}/${match.dateTime.month} à ${match.dateTime.hour}:${match.dateTime.minute.toString().padLeft(2, '0')}',
-                    ),
-                    const SizedBox(width: 8),
-                    _buildInfoChip(
-                      Icons.people,
-                      '${match.players.where((p) => p.status == PlayerStatus.confirmed).length}/${match.maxPlayers}',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Text(
-                      'Niveau ${match.minSkillLevel}-${match.maxSkillLevel}',
-                      style: AppTextStyles.labelMedium.copyWith(
-                        color: AppColors.textTertiary,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '€${match.pricePerPlayer.toStringAsFixed(2)}',
-                      style: AppTextStyles.h6.copyWith(
-                        color: AppColors.primaryBlue,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      ' par joueur',
-                      style: AppTextStyles.labelMedium.copyWith(
-                        color: AppColors.textTertiary,
-                      ),
-                    ),
-                  ],
-                ),
-                if (match.description != null &&
-                    match.description!.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    match.description!,
-                    style: AppTextStyles.bodySmall.copyWith(
-                      color: AppColors.textTertiary,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-                const SizedBox(height: 16),
-                Row(
-                  children: [
-                    Expanded(child: _buildPlayerAvatars(match.players)),
-                    const SizedBox(width: 12),
-                    _buildActionButton(match, isCreatedTab: isCreatedTab),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildInfoChip(IconData icon, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: AppColors.textTertiary),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            style: AppTextStyles.labelSmall.copyWith(
-              color: AppColors.textSecondary,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPlayerAvatars(List<PlayerSlot> players) {
-    final confirmedPlayers = players
-        .where((p) => p.status == PlayerStatus.confirmed)
-        .take(3)
-        .toList();
-    final confirmedCount = players
-        .where((p) => p.status == PlayerStatus.confirmed)
-        .length;
-
-    print('=== MATCHES SCREEN DISPLAY DEBUG ===');
-    print('Total confirmed players: $confirmedCount');
-    for (var player in confirmedPlayers) {
-      print('Player: ${player.userName}, Avatar: ${player.userAvatar}');
-    }
-    print('===================================');
-
-    return Row(
-      children: [
-        SizedBox(
-          width: confirmedPlayers.isEmpty
-              ? 32
-              : (confirmedPlayers.length - 1) * 20.0 + 32,
-          height: 32,
-          child: Stack(
-            children: confirmedPlayers.asMap().entries.map((entry) {
-              final index = entry.key;
-              final player = entry.value;
-
-              print('=== RENDERING PLAYER AVATAR ===');
-              print('Player: ${player.userName}');
-              print('Avatar URL: ${player.userAvatar}');
-              print('Has avatar: ${player.userAvatar != null}');
-              print('==============================');
-
-              return Positioned(
-                left: index * 20.0,
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: AppColors.surface, width: 2),
-                    color: AppColors.primaryBlue.withValues(alpha: 0.1),
-                  ),
-                  child: player.userAvatar != null
-                      ? ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: Image.network(
-                            player.userAvatar!,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) {
-                              print('=== IMAGE LOAD ERROR ===');
-                              print('URL: ${player.userAvatar}');
-                              print('Error: $error');
-                              print('=======================');
-                              return _buildAvatarFallback(
-                                player.userName ?? 'U',
-                              );
-                            },
-                          ),
-                        )
-                      : _buildAvatarFallback(player.userName ?? 'U'),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-        if (confirmedCount > confirmedPlayers.length) ...[
-          const SizedBox(width: 8),
-          Text(
-            '+${confirmedCount - confirmedPlayers.length} de plus',
-            style: AppTextStyles.labelSmall.copyWith(
-              color: AppColors.textTertiary,
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildAvatarFallback(String name) {
-    return Container(
-      width: 32,
-      height: 32,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.primaryBlue,
-      ),
-      child: Center(
-        child: Text(
-          name[0].toUpperCase(),
-          style: AppTextStyles.labelSmall.copyWith(
-            color: AppColors.textOnPrimary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ),
+    return MatchCard(
+      match: match,
+      currentUserId: currentUserId,
+      onTap: () => _navigateToMatchDetail(match),
+      actionButton: _buildActionButton(match, isCreatedTab: isCreatedTab),
     );
   }
 
@@ -533,10 +262,43 @@ class _MatchesScreenState extends State<MatchesScreen>
     final isMyMatch = match.organizerId == currentUserId;
     final isJoined = match.players.any((p) => p.userId == currentUserId);
 
+    // If match is completed or cancelled, always show Details button
+    if (match.status == MatchStatus.completed ||
+        match.status == MatchStatus.cancelled) {
+      return Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 9,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.primary,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Détails',
+              style: AppTextStyles.labelSmall.copyWith(
+                color: AppColors.black,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Symbols.arrow_forward_ios_rounded,
+              size: 11,
+              color: AppColors.black,
+            ),
+          ],
+        ),
+      );
+    }
+
     // In "My Matches" tab - always show Manage for created matches
     if (isCreatedTab) {
       return CustomButton(
-        text: match.status == MatchStatus.completed ? 'Voir' : 'Gérer',
+        text: 'Gérer',
         type: ButtonType.outline,
         isExpanded: false,
         height: 36,
@@ -545,7 +307,7 @@ class _MatchesScreenState extends State<MatchesScreen>
       );
     }
 
-    // In "Joined" tab - show View/Leave options
+    // In "Joined" tab - show View
     if (isJoined && !isMyMatch) {
       return CustomButton(
         text: 'Voir',
@@ -594,6 +356,10 @@ class _MatchesScreenState extends State<MatchesScreen>
   }
 
   Future<void> _handleJoinMatch(MatchModel match) async {
+    if (!ProfileCompletionGuard.check(context, actionName: 'rejoindre un match')) {
+      return;
+    }
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -603,7 +369,9 @@ class _MatchesScreenState extends State<MatchesScreen>
           style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w600),
         ),
         content: Text(
-          'Êtes-vous sûr de vouloir rejoindre "${match.title}"?\n\nVous serez facturé €${match.pricePerPlayer.toStringAsFixed(2)} après confirmation.',
+          match.pricePerPlayer <= 0
+              ? 'Êtes-vous sûr de vouloir rejoindre "${match.title}" ?'
+              : 'Êtes-vous sûr de vouloir rejoindre "${match.title}" ?\n\nVous serez facturé €${match.pricePerPlayer.toStringAsFixed(2)} après confirmation.',
           style: AppTextStyles.bodyMedium,
         ),
         actions: [
@@ -674,7 +442,7 @@ class _MatchesScreenState extends State<MatchesScreen>
                   ),
                   const SizedBox(width: 12),
                   Text(
-                    'Match rejoint!',
+                    'Match rejoint !',
                     style: AppTextStyles.h6.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
@@ -687,7 +455,7 @@ class _MatchesScreenState extends State<MatchesScreen>
               ),
               actions: [
                 CustomButton(
-                  text: 'Super!',
+                  text: 'Super !',
                   onPressed: () {
                     Navigator.of(context).pop(); // Close dialog
                     _loadMatches(); // Refresh matches
@@ -697,6 +465,12 @@ class _MatchesScreenState extends State<MatchesScreen>
             ),
           );
         } else {
+          if (result['profile_incomplete'] == true ||
+              (result['message'] != null && result['message'].toString().toLowerCase().contains('profil'))) {
+            ProfileCompletionGuard.showIncompleteProfileDialog(context, actionName: 'rejoindre un match');
+            return;
+          }
+
           // Show error dialog
           showDialog(
             context: context,
@@ -739,7 +513,10 @@ class _MatchesScreenState extends State<MatchesScreen>
               style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w600),
             ),
             content: Text(
-              'Une erreur s\'est produite lors de la tentative de rejoindre le match. Veuillez réessayer.',
+              AppMessages.fromException(
+                e,
+                'Impossible de rejoindre le match. Veuillez réessayer.',
+              ),
               style: AppTextStyles.bodyMedium,
             ),
             actions: [
@@ -958,16 +735,23 @@ class _MatchesScreenState extends State<MatchesScreen>
                       border: Border.all(color: AppColors.border),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: CheckboxListTile(
-                      title: Text(
-                        'Uniquement les matchs avec places disponibles',
-                        style: AppTextStyles.bodyMedium,
+                    child: Material(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                      child: CheckboxListTile(
+                        title: Text(
+                          'Uniquement les matchs avec places disponibles',
+                          style: AppTextStyles.bodyMedium,
+                        ),
+                        value: tempHasOpenSpots,
+                        activeColor: AppColors.primaryBlue,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        onChanged: (value) {
+                          setModalState(() => tempHasOpenSpots = value ?? false);
+                        },
                       ),
-                      value: tempHasOpenSpots,
-                      activeColor: AppColors.primaryBlue,
-                      onChanged: (value) {
-                        setModalState(() => tempHasOpenSpots = value ?? false);
-                      },
                     ),
                   ),
                   const SizedBox(height: 24),
@@ -994,16 +778,133 @@ class _MatchesScreenState extends State<MatchesScreen>
     );
   }
 
-  Color _getMatchTypeColor(MatchType type) {
-    switch (type) {
-      case MatchType.casual:
-        return AppColors.secondary;
-      case MatchType.competitive:
-        return AppColors.primaryBlue;
-      case MatchType.tournament:
-        return AppColors.warning;
-      case MatchType.training:
-        return AppColors.courtGreen;
+  void _showJoinByCodeDialog() {
+    if (!ProfileCompletionGuard.check(context, actionName: 'rejoindre un match')) {
+      return;
+    }
+
+    final TextEditingController codeController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'Rejoindre via code',
+          style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w600),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Entrez le code de partage à 8 caractères du match.',
+              style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: codeController,
+              decoration: InputDecoration(
+                hintText: 'Ex: WOIHMVXB',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              ),
+              textCapitalization: TextCapitalization.characters,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(
+              'Annuler',
+              style: AppTextStyles.labelMedium.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+          ),
+          CustomButton(
+            text: 'Rechercher',
+            isExpanded: false,
+            height: 36,
+            onPressed: () {
+              // Accept a pasted share link as well as the bare code.
+              final input = codeController.text.trim();
+              final code = DeepLinkService.extractShareCode(input) ?? input.toUpperCase();
+              if (code.isNotEmpty) {
+                Navigator.of(context).pop();
+                _findAndOpenMatchByCode(code);
+              }
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _findAndOpenMatchByCode(String code) async {
+    // Show loading dialog
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+            Text('Recherche du match...', style: AppTextStyles.bodyMedium),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      final match = await MatchService.instance.getMatchByShareCode(code);
+      if (mounted) {
+        Navigator.of(context).pop(); // Close loading dialog
+
+        if (match != null) {
+          _navigateToMatchDetail(match);
+        } else {
+          // Show error dialog
+          showDialog(
+            context: context,
+            builder: (context) => AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: Text(
+                'Match non trouvé',
+                style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w600),
+              ),
+              content: Text(
+                'Aucun match ne correspond au code "$code". Veuillez vérifier le code et réessayer.',
+                style: AppTextStyles.bodyMedium,
+              ),
+              actions: [
+                CustomButton(
+                  text: 'OK',
+                  onPressed: () => Navigator.of(context).pop(),
+                ),
+              ],
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.of(context).pop(); // Close loading dialog
+        AppSnackBar.error(
+          context,
+          AppMessages.fromException(
+            e,
+            'Impossible de rechercher ce match. Veuillez réessayer.',
+          ),
+        );
+      }
     }
   }
 }

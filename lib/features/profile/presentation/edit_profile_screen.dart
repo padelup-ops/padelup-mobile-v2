@@ -1,12 +1,16 @@
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../../../core/constants/app_messages.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../shared/widgets/app_snackbar.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../shared/widgets/custom_text_field.dart';
 import '../../../services/auth_service.dart';
 import '../../../shared/models/user_model.dart';
+import '../../../shared/utils/responsive.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -62,7 +66,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       setState(() {
         _user = user;
         _nameController.text = user.name;
-        _emailController.text = user.email;
+        _emailController.text = user.displayEmail;
         _bioController.text = user.bio ?? '';
         _selectedAvatarUrl = user.avatar;
         _isLoading = false;
@@ -70,11 +74,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     } else {
       setState(() => _isLoading = false);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? 'Échec du chargement du profil'),
-            backgroundColor: AppColors.error,
-          ),
+        AppSnackBar.error(
+          context,
+          result['message'] ??
+              'Impossible de charger votre profil. Veuillez réessayer.',
         );
       }
     }
@@ -88,13 +91,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     try {
       final profileData = {
         'username': _nameController.text.trim(),
-        'email': _emailController.text.trim(),
+        'full_name': _nameController.text.trim(),
         'bio': _bioController.text.trim(),
       };
 
       // If there's a selected avatar URL (DiceBear), include it
       if (_selectedAvatarUrl != null && _selectedImage == null) {
-        profileData['avatar_url'] = _selectedAvatarUrl!;
+        final encodedUrl = Uri.encodeFull(_selectedAvatarUrl!.trim());
+        profileData['avatar_url'] = encodedUrl;
+        profileData['external_avatar_url'] = encodedUrl;
       }
 
       final result = await AuthService.instance.updateProfile(
@@ -106,29 +111,24 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
       if (mounted) {
         if (result['success']) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(result['message'] ?? 'Profil mis à jour avec succès'),
-              backgroundColor: AppColors.success,
-            ),
-          );
+          AppSnackBar.success(context, result['message'] ?? 'Profil mis à jour !');
           Navigator.of(context).pop(true); // Return true to indicate success
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(result['message'] ?? 'Échec de la mise à jour du profil'),
-              backgroundColor: AppColors.error,
-            ),
+          AppSnackBar.error(
+            context,
+            result['message'] ??
+                'Impossible de mettre à jour votre profil. Veuillez réessayer.',
           );
         }
       }
     } catch (e) {
       setState(() => _isSaving = false);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Erreur: $e'),
-            backgroundColor: AppColors.error,
+        AppSnackBar.error(
+          context,
+          AppMessages.fromException(
+            e,
+            'Impossible de mettre à jour votre profil. Veuillez réessayer.',
           ),
         );
       }
@@ -154,10 +154,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Échec de la sélection de l\'image: ${e.toString()}'),
-            backgroundColor: AppColors.error,
+        AppSnackBar.error(
+          context,
+          AppMessages.fromException(
+            e,
+            "Impossible d'ouvrir votre galerie. Vérifiez l'accès à vos photos et réessayez.",
           ),
         );
       }
@@ -183,10 +184,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Échec de la prise de photo: ${e.toString()}'),
-            backgroundColor: AppColors.error,
+        AppSnackBar.error(
+          context,
+          AppMessages.fromException(
+            e,
+            "Impossible d'ouvrir l'appareil photo. Vérifiez l'accès à la caméra et réessayez.",
           ),
         );
       }
@@ -276,25 +278,26 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
                   const SizedBox(height: 20),
 
-                  // AI Avatar styles
                   ..._avatarStyles.map((style) {
-                    final seed = _nameController.text.isNotEmpty
-                        ? _nameController.text
-                        : 'default';
-                    final avatarUrl =
-                        'https://api.dicebear.com/7.x/$style/svg?seed=$seed';
+                    final rawSeed = _nameController.text.trim().isNotEmpty
+                        ? _nameController.text.trim()
+                        : (_user?.name.isNotEmpty == true ? _user!.name : 'player');
+                    final seed = Uri.encodeComponent(rawSeed);
+                    final previewUrl =
+                        'https://api.dicebear.com/7.x/$style/png?seed=$seed';
+                    final isStyleActive = _selectedAvatarUrl != null &&
+                        _selectedAvatarUrl!.contains('/$style/') &&
+                        _selectedImage == null;
 
                     return Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: _buildAvatarStyleOption(
                         style: style,
-                        avatarUrl: avatarUrl,
+                        avatarUrl: previewUrl,
+                        isSelected: isStyleActive,
                         onTap: () {
-                          setState(() {
-                            _selectedAvatarUrl = avatarUrl;
-                            _selectedImage = null;
-                          });
                           Navigator.pop(context);
+                          _showAvatarVariantsModal(style);
                         },
                       ),
                     );
@@ -303,6 +306,227 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _showAvatarVariantsModal(String style) {
+    final styleName = style
+        .replaceAll('-', ' ')
+        .split(' ')
+        .map((word) => word[0].toUpperCase() + word.substring(1))
+        .join(' ');
+
+    final rawSeed = _nameController.text.trim().isNotEmpty
+        ? _nameController.text.trim()
+        : (_user?.name.isNotEmpty == true ? _user!.name : 'player');
+
+    final random = Random();
+
+    List<String> seeds = [
+      rawSeed,
+      '${rawSeed}_alt1',
+      '${rawSeed}_alt2',
+      'Felix',
+      'Luna',
+      'Alex',
+      'Sam',
+      'Jordan',
+      'Taylor',
+      'Morgan',
+      'Casey',
+      'Riley',
+    ];
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setModalState) => Container(
+          height: MediaQuery.of(context).size.height * 0.85,
+          decoration: const BoxDecoration(
+            color: AppColors.background,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: Column(
+            children: [
+              // Handle bar
+              Container(
+                margin: const EdgeInsets.only(top: 12),
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+
+              // Header
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Row(
+                  children: [
+                    IconButton(
+                      icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary, size: 20),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        _showAvatarOptions();
+                      },
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            styleName,
+                            style: AppTextStyles.h5.copyWith(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            'Choisissez votre avatar préféré',
+                            style: AppTextStyles.bodySmall.copyWith(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton.icon(
+                      onPressed: () {
+                        setModalState(() {
+                          final batchId = random.nextInt(99999);
+                          seeds = List.generate(
+                            12,
+                            (index) => '${rawSeed}_${batchId}_$index',
+                          );
+                        });
+                      },
+                      icon: const Icon(Icons.shuffle, size: 18, color: AppColors.primaryBlue),
+                      label: Text(
+                        'Mélanger',
+                        style: AppTextStyles.labelMedium.copyWith(
+                          color: AppColors.primaryBlue,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      style: TextButton.styleFrom(
+                        backgroundColor: AppColors.primaryBlue.withValues(alpha: 0.1),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const Divider(height: 1),
+
+              // Grid of avatar variants
+              Expanded(
+                child: GridView.builder(
+                  padding: const EdgeInsets.all(20),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 16,
+                    childAspectRatio: 1.0,
+                  ),
+                  itemCount: seeds.length,
+                  itemBuilder: (context, index) {
+                    final seed = Uri.encodeComponent(seeds[index]);
+                    final avatarUrl =
+                        'https://api.dicebear.com/7.x/$style/png?seed=$seed';
+                    final isSelected = _selectedAvatarUrl == avatarUrl && _selectedImage == null;
+
+                    return Material(
+                      color: isSelected
+                          ? AppColors.primaryBlue.withValues(alpha: 0.12)
+                          : AppColors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        onTap: () {
+                          setState(() {
+                            _selectedAvatarUrl = avatarUrl;
+                            _selectedImage = null;
+                          });
+                          Navigator.pop(context);
+                        },
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: isSelected
+                                  ? AppColors.primaryBlue
+                                  : AppColors.border,
+                              width: isSelected ? 2.5 : 1,
+                            ),
+                          ),
+                          child: Stack(
+                            children: [
+                              Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.all(8.0),
+                                  child: ClipOval(
+                                    child: Image.network(
+                                      avatarUrl,
+                                      fit: BoxFit.cover,
+                                      width: 64,
+                                      height: 64,
+                                      loadingBuilder: (context, child, loadingProgress) {
+                                        if (loadingProgress == null) return child;
+                                        return const Center(
+                                          child: SizedBox(
+                                            width: 20,
+                                            height: 20,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: AppColors.primaryBlue,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      errorBuilder: (context, error, stackTrace) {
+                                        return const Icon(
+                                          Icons.person,
+                                          color: AppColors.textTertiary,
+                                          size: 32,
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (isSelected)
+                                Positioned(
+                                  top: 6,
+                                  right: 6,
+                                  child: Container(
+                                    padding: const EdgeInsets.all(2),
+                                    decoration: const BoxDecoration(
+                                      color: AppColors.primaryBlue,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.check,
+                                      color: Colors.white,
+                                      size: 14,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -364,6 +588,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Widget _buildAvatarStyleOption({
     required String style,
     required String avatarUrl,
+    required bool isSelected,
     required VoidCallback onTap,
   }) {
     final styleName = style
@@ -373,13 +598,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         .join(' ');
 
     return Material(
-      color: AppColors.surface,
+      color: isSelected ? AppColors.primaryBlue.withValues(alpha: 0.08) : AppColors.surface,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isSelected ? AppColors.primaryBlue : AppColors.border,
+              width: isSelected ? 2 : 1,
+            ),
+          ),
+          padding: const EdgeInsets.all(14),
           child: Row(
             children: [
               // Preview
@@ -396,6 +628,19 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   child: Image.network(
                     avatarUrl,
                     fit: BoxFit.cover,
+                    loadingBuilder: (context, child, loadingProgress) {
+                      if (loadingProgress == null) return child;
+                      return const Center(
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppColors.primaryBlue,
+                          ),
+                        ),
+                      );
+                    },
                     errorBuilder: (context, error, stackTrace) {
                       return const Icon(Icons.person, color: AppColors.textTertiary);
                     },
@@ -404,18 +649,37 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
               const SizedBox(width: 16),
               Expanded(
-                child: Text(
-                  styleName,
-                  style: AppTextStyles.bodyLarge.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      styleName,
+                      style: AppTextStyles.bodyLarge.copyWith(
+                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                        color: isSelected ? AppColors.primaryBlue : AppColors.textPrimary,
+                      ),
+                    ),
+                    Text(
+                      'Voir les variations',
+                      style: AppTextStyles.bodySmall.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const Icon(
-                Icons.arrow_forward_ios,
-                color: AppColors.textTertiary,
-                size: 16,
-              ),
+              if (isSelected)
+                const Icon(
+                  Icons.check_circle,
+                  color: AppColors.primaryBlue,
+                  size: 20,
+                )
+              else
+                const Icon(
+                  Icons.arrow_forward_ios,
+                  color: AppColors.textTertiary,
+                  size: 16,
+                ),
             ],
           ),
         ),
@@ -453,7 +717,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(24),
+          padding: responsiveFormPadding(context),
           children: [
             // Avatar section
             Center(
@@ -477,11 +741,32 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                             ? Image.file(
                                 _selectedImage!,
                                 fit: BoxFit.cover,
+                                width: 120,
+                                height: 120,
                               )
-                            : _selectedAvatarUrl != null
+                            : (_selectedAvatarUrl != null && _selectedAvatarUrl!.isNotEmpty)
                                 ? Image.network(
                                     _selectedAvatarUrl!,
                                     fit: BoxFit.cover,
+                                    width: 120,
+                                    height: 120,
+                                    loadingBuilder: (context, child, loadingProgress) {
+                                      if (loadingProgress == null) return child;
+                                      return Center(
+                                        child: SizedBox(
+                                          width: 24,
+                                          height: 24,
+                                          child: CircularProgressIndicator(
+                                            value: loadingProgress.expectedTotalBytes != null
+                                                ? loadingProgress.cumulativeBytesLoaded /
+                                                    loadingProgress.expectedTotalBytes!
+                                                : null,
+                                            strokeWidth: 2,
+                                            color: AppColors.primaryBlue,
+                                          ),
+                                        ),
+                                      );
+                                    },
                                     errorBuilder: (context, error, stackTrace) {
                                       return _buildDefaultAvatar();
                                     },
@@ -541,10 +826,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               prefixIcon: const Icon(Icons.person_outline, color: AppColors.textSecondary),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
-                  return 'Le nom est requis';
+                  return 'Veuillez saisir votre nom.';
                 }
                 if (value.trim().length < 2) {
-                  return 'Le nom doit contenir au moins 2 caractères';
+                  return 'Le nom doit contenir au moins 2 caractères.';
                 }
                 return null;
               },
@@ -552,24 +837,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
             const SizedBox(height: 16),
 
-            // Email field (read-only for now)
+            // Email field (read-only)
             CustomTextField(
               controller: _emailController,
               label: 'Email',
               hint: 'Entrez votre email',
-              prefixIcon: const Icon(Icons.email_outlined, color: AppColors.textSecondary),
+              helperText: (_user?.isApplePrivateRelay == true)
+                  ? 'Compte Apple : votre adresse est masquée par Apple. Tous les emails de l\'application sont automatiquement transférés vers votre boîte de réception.'
+                  : null,
+              prefixIcon: Icon(
+                (_user?.isApplePrivateRelay == true) ? Icons.apple : Icons.email_outlined,
+                color: AppColors.textSecondary,
+              ),
               keyboardType: TextInputType.emailAddress,
-              enabled: false, // Email should not be editable without verification
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'L\'email est requis';
-                }
-                final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
-                if (!emailRegex.hasMatch(value.trim())) {
-                  return 'Entrez un email valide';
-                }
-                return null;
-              },
+              enabled: false,
             ),
 
             const SizedBox(height: 16),

@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import '../../../core/constants/app_messages.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/models/match_model.dart';
+import '../../../shared/widgets/app_snackbar.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../services/match_service.dart';
+import '../../profile/presentation/player_profile_view_screen.dart';
 
 class ManagePlayersSheet extends StatefulWidget {
   final MatchModel match;
@@ -100,7 +103,7 @@ class _ManagePlayersSheetState extends State<ManagePlayersSheet> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Manage Players',
+                'Gérer les joueurs',
                 style: AppTextStyles.h6.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -134,14 +137,14 @@ class _ManagePlayersSheetState extends State<ManagePlayersSheet> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'No Players Yet',
+                  'Aucun joueur pour le moment',
                   style: AppTextStyles.h6.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'No players have joined this match yet',
+                  'Aucun joueur n\'a encore rejoint ce match',
                   style: AppTextStyles.bodyMedium.copyWith(
                     color: AppColors.textTertiary,
                   ),
@@ -170,15 +173,28 @@ class _ManagePlayersSheetState extends State<ManagePlayersSheet> {
   Widget _buildPlayerTile(PlayerSlot player) {
     final isRemoving = _removingPlayers.contains(player.userId);
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isRemoving ? AppColors.error.withValues(alpha: 0.3) : AppColors.divider,
+    return InkWell(
+      onTap: player.userId != null
+          ? () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) =>
+                      PlayerProfileViewScreen(userId: player.userId!),
+                ),
+              );
+            }
+          : null,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isRemoving ? AppColors.error.withValues(alpha: 0.3) : AppColors.divider,
+          ),
         ),
-      ),
       child: Row(
         children: [
           // Avatar
@@ -190,7 +206,7 @@ class _ManagePlayersSheetState extends State<ManagePlayersSheet> {
                 : null,
             child: player.userAvatar == null
                 ? Text(
-                    (player.userName ?? 'U')[0].toUpperCase(),
+                    (player.displayName.isNotEmpty ? player.displayName : 'U')[0].toUpperCase(),
                     style: AppTextStyles.labelLarge.copyWith(
                       color: AppColors.primaryBlue,
                       fontWeight: FontWeight.w600,
@@ -206,38 +222,50 @@ class _ManagePlayersSheetState extends State<ManagePlayersSheet> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  player.userName ?? 'Unknown Player',
+                  player.displayName,
                   style: AppTextStyles.labelLarge.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Row(
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Icon(
-                      Icons.star,
-                      size: 14,
-                      color: AppColors.warning,
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.star,
+                          size: 14,
+                          color: AppColors.warning,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          'Niveau ${player.userSkillLevel ?? '?'}',
+                          style: AppTextStyles.bodySmall.copyWith(
+                            color: AppColors.textTertiary,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Level ${player.userSkillLevel ?? '?'}',
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textTertiary,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Icon(
-                      Icons.access_time,
-                      size: 14,
-                      color: AppColors.textTertiary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      _formatJoinTime(player.joinedAt),
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textTertiary,
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.access_time,
+                          size: 14,
+                          color: AppColors.textTertiary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          _formatJoinTime(player.joinedAt),
+                          style: AppTextStyles.bodySmall.copyWith(
+                            color: AppColors.textTertiary,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -249,7 +277,7 @@ class _ManagePlayersSheetState extends State<ManagePlayersSheet> {
           SizedBox(
             height: 32,
             child: CustomButton(
-              text: isRemoving ? 'Removing...' : 'Remove',
+              text: isRemoving ? 'Retrait...' : 'Retirer',
               type: ButtonType.outline,
               onPressed: isRemoving ? null : () => _handleRemovePlayer(player),
               isLoading: isRemoving,
@@ -258,26 +286,27 @@ class _ManagePlayersSheetState extends State<ManagePlayersSheet> {
           ),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
 
   String _formatJoinTime(DateTime? joinedAt) {
-    if (joinedAt == null) return 'Unknown';
+    if (joinedAt == null) return 'Inconnu';
 
     final now = DateTime.now();
     final difference = now.difference(joinedAt);
 
     if (difference.inMinutes < 60) {
-      return '${difference.inMinutes}m ago';
+      return 'Il y a ${difference.inMinutes} min';
     } else if (difference.inHours < 24) {
-      return '${difference.inHours}h ago';
+      return 'Il y a ${difference.inHours} h';
     } else {
-      return '${difference.inDays}d ago';
+      return 'Il y a ${difference.inDays} j';
     }
   }
 
   Future<void> _handleRemovePlayer(PlayerSlot player) async {
-    final shouldRemove = await _showConfirmDialog(player.userName ?? 'this player');
+    final shouldRemove = await _showConfirmDialog(player.displayName);
     if (!shouldRemove) return;
 
     setState(() {
@@ -295,11 +324,9 @@ class _ManagePlayersSheetState extends State<ManagePlayersSheet> {
           // Remove player from local list
           widget.match.players.removeWhere((p) => p.userId == player.userId);
 
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('${player.userName} has been removed'),
-              backgroundColor: AppColors.secondary,
-            ),
+          AppSnackBar.success(
+            context,
+            '${player.displayName} ne fait plus partie du match.',
           );
 
           // Notify parent to refresh
@@ -310,20 +337,19 @@ class _ManagePlayersSheetState extends State<ManagePlayersSheet> {
             Navigator.of(context).pop();
           }
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Failed to remove player'),
-              backgroundColor: AppColors.error,
-            ),
+          AppSnackBar.error(
+            context,
+            'Impossible de retirer ce joueur. Veuillez réessayer.',
           );
         }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: ${e.toString()}'),
-            backgroundColor: AppColors.error,
+        AppSnackBar.error(
+          context,
+          AppMessages.fromException(
+            e,
+            'Impossible de retirer ce joueur. Veuillez réessayer.',
           ),
         );
       }
@@ -352,7 +378,7 @@ class _ManagePlayersSheetState extends State<ManagePlayersSheet> {
             ),
             const SizedBox(width: 12),
             Text(
-              'Remove Player',
+              'Retirer le joueur',
               style: AppTextStyles.h6.copyWith(
                 fontWeight: FontWeight.w600,
               ),
@@ -360,21 +386,21 @@ class _ManagePlayersSheetState extends State<ManagePlayersSheet> {
           ],
         ),
         content: Text(
-          'Are you sure you want to remove $playerName from this match? They will be notified and may need to be refunded.',
+          'Êtes-vous sûr de vouloir retirer $playerName de ce match ? Cette personne sera prévenue et remboursée si nécessaire.',
           style: AppTextStyles.bodyMedium,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
             child: Text(
-              'Cancel',
+              'Annuler',
               style: AppTextStyles.labelMedium.copyWith(
                 color: AppColors.textSecondary,
               ),
             ),
           ),
           CustomButton(
-            text: 'Remove Player',
+            text: 'Retirer',
             type: ButtonType.outline,
             isExpanded: false,
             height: 36,
@@ -382,6 +408,7 @@ class _ManagePlayersSheetState extends State<ManagePlayersSheet> {
           ),
         ],
       ),
-    ) ?? false;
+    ) ??
+        false;
   }
 }

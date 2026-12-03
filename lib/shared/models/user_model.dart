@@ -5,10 +5,13 @@ class UserModel {
   final String? avatar;
   final int skillLevel;  // User's self-selected level (1-10)
   final String? bio;
+  final String evaluationType;
   final DateTime createdAt;
   final UserStats stats;
   final String location;
   final bool isVerified;
+  final bool rightHanded;
+  final bool isCompleted;
 
   // Community rating fields
   final double? publicSkillLevel;  // Average rating from other players (1-10)
@@ -17,17 +20,24 @@ class UserModel {
   final int tierLevel;              // Tier 1-10 based on average rating
   final String? tierName;           // Tier name (Découverte, Initiation, etc.)
 
+  int get maxScale => evaluationType == 'old' ? 10 : 8;
+  bool get isApplePrivateRelay => email.contains('privaterelay.appleid.com');
+  String get displayEmail => isApplePrivateRelay ? 'Email masqué (Apple ID)' : email;
+
   UserModel({
     required this.id,
     required this.name,
     required this.email,
     this.avatar,
     required this.skillLevel,
+    this.evaluationType = 'new',
     this.bio,
     required this.createdAt,
     required this.stats,
     required this.location,
     this.isVerified = false,
+    this.rightHanded = true,
+    this.isCompleted = false,
     this.publicSkillLevel,
     this.totalSkillRatings = 0,
     this.ratingPoints = 0,
@@ -41,10 +51,13 @@ class UserModel {
 
     return UserModel(
       id: json['id']?.toString() ?? '',
-      name: json['username'] ?? json['name'] ?? '',  // Use username from API
+      name: (profileData['full_name'] != null && profileData['full_name'].toString().trim().isNotEmpty)
+          ? profileData['full_name']
+          : (json['username'] ?? json['name'] ?? ''),
       email: json['email'] ?? '',
-      avatar: profileData['avatar'],
+      avatar: profileData['avatar_url'] ?? profileData['avatar'],
       skillLevel: profileData['skill_level'] ?? profileData['skillLevel'] ?? 5,
+      evaluationType: profileData['evaluation_type'] ?? profileData['evaluationType'] ?? 'new',
       bio: profileData['bio'],
       createdAt: profileData['created_at'] != null
           ? DateTime.parse(profileData['created_at'])
@@ -64,6 +77,10 @@ class UserModel {
             ),
       location: profileData['location'] ?? '',
       isVerified: profileData['is_verified'] ?? profileData['isVerified'] ?? false,
+      rightHanded: profileData['right_handed'] ?? profileData['right-handed'] ?? true,
+      isCompleted: profileData['is_completed'] == true ||
+          profileData['is_completed'] == 1 ||
+          profileData['isCompleted'] == true,
       publicSkillLevel: profileData['public_skill_level'] != null
           ? (profileData['public_skill_level'] as num).toDouble()
           : null,
@@ -81,11 +98,14 @@ class UserModel {
       'email': email,
       'avatar': avatar,
       'skillLevel': skillLevel,
+      'evaluationType': evaluationType,
       'bio': bio,
       'createdAt': createdAt.toIso8601String(),
       'stats': stats.toJson(),
       'location': location,
       'isVerified': isVerified,
+      'rightHanded': rightHanded,
+      'is_completed': isCompleted,
       'publicSkillLevel': publicSkillLevel,
       'totalSkillRatings': totalSkillRatings,
       'ratingPoints': ratingPoints,

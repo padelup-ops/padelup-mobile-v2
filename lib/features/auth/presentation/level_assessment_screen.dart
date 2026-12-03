@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../core/constants/tier_constants.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../services/auth_service.dart';
+import '../../../shared/widgets/app_snackbar.dart';
+import '../../../core/constants/app_messages.dart';
 import '../../dashboard/presentation/dashboard_screen.dart';
 
 class LevelAssessmentScreen extends StatefulWidget {
   final bool isFromProfile; // true if coming from profile update, false if from registration
+  final int? initialLevel;
+  final String? initialEvaluationType;
 
   const LevelAssessmentScreen({
     super.key,
     this.isFromProfile = false,
+    this.initialLevel,
+    this.initialEvaluationType,
   });
 
   @override
@@ -19,59 +26,31 @@ class LevelAssessmentScreen extends StatefulWidget {
 
 class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
   int? _selectedLevel;
+  String _selectedEvaluationType = 'new'; // 'new' for 8 levels (FFT), 'old' for 10 levels
   bool _isLoading = false;
 
-  // Padel level definitions based on Niveaux_de_Padel_2025.csv
-  final List<Map<String, dynamic>> _levels = [
-    {
-      'level': 1,
-      'name': 'Débutant',
-      'description': 'Je commence à jouer. J\'apprends les coups de base.',
-      'criteria': '',
-    },
-    {
-      'level': 2,
-      'name': 'Perfectionnement',
-      'description': 'Je joue les coups de base. Je joue lentement des échanges courts. Je commence à voler.',
-      'criteria': '',
-    },
-    {
-      'level': 3,
-      'name': 'Élémentaire',
-      'description': 'Je joue en loisir. Je sais servir et je joue des matches avec échanges, en essayant de garder la balle en jeu. Je commence à jouer avec la vitre du fond.',
-      'criteria': '',
-    },
-    {
-      'level': 4,
-      'name': 'Intermédiaire',
-      'description': 'Je joue des matches avec de longs échanges et montées-descentes répétées au filet. Je monte au filet au service et après un lob. Je redescends en défense sur lob adverse pour rejouer la balle. Je joue la balle après rebond sur la vitre. Je maîtrise le placement, notamment en fonction de mon partenaire, que j\'accompagne au filet ou en recul du fond de court.',
-      'criteria': 'Matches gagnés en P25 et P100 avec classement en fin de tableau de P100. Moyenne de points par tournoi joué : de 5 à 25 points.',
-    },
-    {
-      'level': 5,
-      'name': 'Confirmé',
-      'description': 'Je maîtrise mon jeu, avec service-volée, repli sur les lobs, remontée en contre-attaque, coups avec effets, retours de service en lob dans les pieds, et placement en phase avec mon partenaire. Je monte toujours au filet après un lob. Je finis des points à la volée et en smash. Je joue avec les vitres en défense, et remets la balle en jeu sur 360 et doubles vitres.',
-      'criteria': 'Joueuse confirmée : top 1.050 française (jusqu\'à 900€). Joueur confirmé : top 10.000 française (jusqu\'à 6.000€). P100 : classement en fin de tableau, 50 % de matches gagnés. P250 : classement en fin de tableau. + de 12 tournois joués — moyenne points/tournoi : 25 à 50 pts.',
-    },
-    {
-      'level': 6,
-      'name': 'Avancé',
-      'description': 'Je maîtrise le jeu rapide et les effets, au service ou dans le jeu. Je varie les zones et vitesses de mes volées. Je défends les doubles vitres. Je maîtrise parfaitement le 360. Je contre-attaque les smashs de l\'adversaire.',
-      'criteria': 'Joueuse avancée : top 900 française (jusqu\'à 450€). Joueur avancé : top 6.000 française (jusqu\'à 3.000€). P100 : à ce titre, tournoi (semi)régulier, 70 % de victoires. P250 : classement en milieu de tableau, 50 % de victoires. P500 : à ce titre, 50 % de victoires et classement en fin de tableau. + de 12 tournois joués — moyenne points/tournoi : 50 pts et +.',
-    },
-    {
-      'level': 7,
-      'name': 'Expert',
-      'description': 'Je maîtrise tous les aspects du jeu et les tactiques. J\'utilise un jeu avec des effets maîtrisés, comme la bandeja et la vibora. Je maîtrise parfaitement les doubles vitres, et j\'utilise les vitres en contre-attaque.',
-      'criteria': 'Joueuse avancée : top 450 française (jusqu\'à 1.500€). Joueur avancé : top 3.000 française (jusqu\'à 3.000€). P250 : à ce titre, tournoi en fin de tableau de série. P500 : matchs gagnés, classement en fin de tableau. + de 12 tournois joués — moyenne points/tournoi : 100 pts et +.',
-    },
-    {
-      'level': 8,
-      'name': 'Élite',
-      'description': 'Joueuse experte : top 150 française. Joueur expert : top 100 française.',
-      'criteria': 'Joueuses et joueurs de P1000, P1500 et P2000.',
-    },
-  ];
+  @override
+  void initState() {
+    super.initState();
+    final currentUser = AuthService.instance.currentUser;
+    _selectedEvaluationType = widget.initialEvaluationType ?? currentUser?.evaluationType ?? 'new';
+    
+    // Level selection is strictly required: do not pre-select level 5 if profile is incomplete or from onboarding
+    if (widget.isFromProfile && currentUser != null && currentUser.isCompleted) {
+      _selectedLevel = widget.initialLevel ?? currentUser.skillLevel;
+    } else {
+      _selectedLevel = widget.initialLevel;
+    }
+    
+    // Ensure initial level fits the current evaluation scale
+    final maxScale = TierConstants.getMaxScale(_selectedEvaluationType);
+    if (_selectedLevel != null && _selectedLevel! > maxScale) {
+      _selectedLevel = maxScale;
+    }
+  }
+
+  List<TierInfo> get _currentLevels =>
+      TierConstants.getAllTiers(_selectedEvaluationType);
 
   Future<void> _submitLevel() async {
     if (_selectedLevel == null) return;
@@ -81,8 +60,11 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
     });
 
     try {
-      // Update skill level in backend
-      final result = await AuthService.instance.updateSkillLevel(_selectedLevel!);
+      // Update skill level and evaluation scale in backend
+      final result = await AuthService.instance.updateSkillLevel(
+        _selectedLevel!,
+        evaluationType: _selectedEvaluationType,
+      );
 
       if (mounted) {
         setState(() {
@@ -91,8 +73,11 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
 
         if (result['success'] == true) {
           if (widget.isFromProfile) {
-            // Return to profile screen
-            Navigator.of(context).pop(_selectedLevel);
+            // Return to profile screen with selected data
+            Navigator.of(context).pop({
+              'skillLevel': _selectedLevel,
+              'evaluationType': _selectedEvaluationType,
+            });
           } else {
             // Navigate to dashboard
             Navigator.of(context).pushAndRemoveUntil(
@@ -103,11 +88,10 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
             );
           }
         } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(result['message'] ?? 'Échec de la mise à jour du niveau'),
-              backgroundColor: AppColors.error,
-            ),
+          AppSnackBar.error(
+            context,
+            result['message'] ??
+                "Impossible d'enregistrer votre niveau. Veuillez réessayer.",
           );
         }
       }
@@ -117,10 +101,11 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
           _isLoading = false;
         });
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Erreur : ${e.toString()}'),
-            backgroundColor: AppColors.error,
+        AppSnackBar.error(
+          context,
+          AppMessages.fromException(
+            e,
+            "Impossible d'enregistrer votre niveau. Veuillez réessayer.",
           ),
         );
       }
@@ -129,21 +114,27 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final levels = _currentLevels;
     final selectedLevelData = _selectedLevel != null
-        ? _levels.firstWhere((l) => l['level'] == _selectedLevel)
+        ? levels.firstWhere(
+            (l) => l.level == _selectedLevel,
+            orElse: () => levels.first,
+          )
         : null;
 
-    return Scaffold(
-      backgroundColor: AppColors.background,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: widget.isFromProfile
-            ? IconButton(
-                icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
-                onPressed: () => Navigator.of(context).pop(),
-              )
-            : null,
+    return PopScope(
+      canPop: true,
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          leading: Navigator.of(context).canPop()
+              ? IconButton(
+                  icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
+                  onPressed: () => Navigator.of(context).pop(),
+                )
+              : null,
         title: Text(
           'Sélectionnez votre niveau',
           style: AppTextStyles.h6,
@@ -153,11 +144,13 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
       body: SafeArea(
         child: Column(
           children: [
+            // Scale Selector Toggle
+            _buildScaleSelector(),
+
             // Top half - Level details
             Expanded(
-              flex: 5,
               child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24.0),
+                padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
                 child: selectedLevelData != null
                     ? _buildLevelDetails(selectedLevelData)
                     : _buildEmptyState(),
@@ -166,7 +159,7 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
 
             // Bottom half - Level grid
             Container(
-              padding: const EdgeInsets.all(24.0),
+              padding: const EdgeInsets.all(20.0),
               decoration: BoxDecoration(
                 color: AppColors.surface,
                 borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
@@ -181,17 +174,34 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    'Choisissez votre niveau',
-                    style: AppTextStyles.h6.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Choisissez votre niveau',
+                        style: AppTextStyles.h6.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        '${_selectedEvaluationType == 'old' ? '10' : '8'} Niveaux',
+                        style: AppTextStyles.labelSmall.copyWith(
+                          color: AppColors.primaryBlue,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  // Keeps level tiles phone-sized on wide screens; no effect
+                  // on phones (content is narrower than 400).
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 400),
+                    child: _buildLevelGrid(levels),
                   ),
                   const SizedBox(height: 20),
-                  _buildLevelGrid(),
-                  const SizedBox(height: 24),
                   CustomButton(
-                    text: _isLoading ? 'Enregistrement...' : 'Suivant',
+                    text: _isLoading ? 'Enregistrement...' : 'Valider mon niveau',
                     onPressed: _selectedLevel != null ? _submitLevel : null,
                     isLoading: _isLoading,
                     trailing: const Icon(Icons.arrow_forward_ios, size: 16),
@@ -202,66 +212,151 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
           ],
         ),
       ),
-    );
+    ),
+  );
   }
 
-  Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+  Widget _buildScaleSelector() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(32),
-            decoration: BoxDecoration(
-              color: AppColors.primaryBlue.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.sports_tennis,
-              size: 64,
-              color: AppColors.primaryBlue,
+          Expanded(
+            child: GestureDetector(
+              onTap: () {
+                if (_selectedEvaluationType != 'new') {
+                  setState(() {
+                    _selectedEvaluationType = 'new';
+                    if (_selectedLevel != null && _selectedLevel! > 8) {
+                      _selectedLevel = 8;
+                    }
+                  });
+                }
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: _selectedEvaluationType == 'new'
+                      ? AppColors.primaryBlue
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '8 Niveaux (FFT)',
+                  style: AppTextStyles.labelMedium.copyWith(
+                    color: _selectedEvaluationType == 'new'
+                        ? AppColors.textOnPrimary
+                        : AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
             ),
           ),
-          const SizedBox(height: 24),
-          Text(
-            'Sélectionnez un niveau',
-            style: AppTextStyles.h5.copyWith(
-              fontWeight: FontWeight.w600,
+          Expanded(
+            child: GestureDetector(
+              onTap: () {
+                if (_selectedEvaluationType != 'old') {
+                  setState(() {
+                    _selectedEvaluationType = 'old';
+                  });
+                }
+              },
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: _selectedEvaluationType == 'old'
+                      ? AppColors.primaryBlue
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '10 Niveaux',
+                  style: AppTextStyles.labelMedium.copyWith(
+                    color: _selectedEvaluationType == 'old'
+                        ? AppColors.textOnPrimary
+                        : AppColors.textSecondary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            'Choisissez le niveau qui correspond\nle mieux à votre jeu',
-            style: AppTextStyles.bodyMedium.copyWith(
-              color: AppColors.textSecondary,
-            ),
-            textAlign: TextAlign.center,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildLevelDetails(Map<String, dynamic> levelData) {
+  Widget _buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 32.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(28),
+              decoration: BoxDecoration(
+                color: AppColors.primaryBlue.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.sports_tennis,
+                size: 56,
+                color: AppColors.primaryBlue,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Sélectionnez un niveau',
+              style: AppTextStyles.h5.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Choisissez le niveau qui correspond\nle mieux à votre jeu',
+              style: AppTextStyles.bodyMedium.copyWith(
+                color: AppColors.textSecondary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLevelDetails(TierInfo levelData) {
+    final maxScale = TierConstants.getMaxScale(_selectedEvaluationType);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Level badge
+        // Level badge & Title
         Row(
           children: [
             Container(
-              width: 60,
-              height: 60,
+              width: 56,
+              height: 56,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [AppColors.primaryBlue, AppColors.primaryBlueDark],
+                  colors: [levelData.color, levelData.color.withValues(alpha: 0.8)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.primaryBlue.withValues(alpha: 0.3),
+                    color: levelData.color.withValues(alpha: 0.35),
                     blurRadius: 8,
                     offset: const Offset(0, 4),
                   ),
@@ -269,9 +364,9 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
               ),
               child: Center(
                 child: Text(
-                  '${levelData['level']}',
+                  '${levelData.level}',
                   style: AppTextStyles.h4.copyWith(
-                    color: AppColors.textOnPrimary,
+                    color: Colors.white,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -283,16 +378,16 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Niveau ${levelData['level']}',
+                    'Niveau ${levelData.level} / $maxScale',
                     style: AppTextStyles.labelMedium.copyWith(
                       color: AppColors.textSecondary,
                     ),
                   ),
                   Text(
-                    levelData['name'],
+                    levelData.name,
                     style: AppTextStyles.h5.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: AppColors.primaryBlue,
+                      color: levelData.color,
                     ),
                   ),
                 ],
@@ -300,11 +395,11 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 18),
 
         // Description
         Container(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(16),
@@ -317,7 +412,7 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
                 children: [
                   Icon(
                     Icons.description_outlined,
-                    size: 20,
+                    size: 18,
                     color: AppColors.primaryBlue,
                   ),
                   const SizedBox(width: 8),
@@ -330,11 +425,11 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Text(
-                levelData['description'],
+                levelData.description,
                 style: AppTextStyles.bodyMedium.copyWith(
-                  height: 1.6,
+                  height: 1.5,
                 ),
               ),
             ],
@@ -342,10 +437,10 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
         ),
 
         // Competition criteria (if available)
-        if (levelData['criteria'] != null && levelData['criteria'].toString().isNotEmpty) ...[
-          const SizedBox(height: 16),
+        if (levelData.criteria.isNotEmpty) ...[
+          const SizedBox(height: 14),
           Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: AppColors.secondary.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(16),
@@ -358,9 +453,9 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
               children: [
                 Row(
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.emoji_events,
-                      size: 20,
+                      size: 18,
                       color: AppColors.secondary,
                     ),
                     const SizedBox(width: 8),
@@ -373,11 +468,11 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Text(
-                  levelData['criteria'],
+                  levelData.criteria,
                   style: AppTextStyles.bodySmall.copyWith(
-                    height: 1.6,
+                    height: 1.5,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -389,25 +484,28 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
     );
   }
 
-  Widget _buildLevelGrid() {
+  Widget _buildLevelGrid(List<TierInfo> levels) {
+    final is10 = _selectedEvaluationType == 'old';
+    final crossAxisCount = is10 ? 5 : 4;
+
     return GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        crossAxisSpacing: 12,
-        mainAxisSpacing: 12,
-        childAspectRatio: 1,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: crossAxisCount,
+        crossAxisSpacing: 8,
+        mainAxisSpacing: 8,
+        childAspectRatio: 0.95,
       ),
-      itemCount: _levels.length,
+      itemCount: levels.length,
       itemBuilder: (context, index) {
-        final level = _levels[index];
-        final isSelected = _selectedLevel == level['level'];
+        final level = levels[index];
+        final isSelected = _selectedLevel == level.level;
 
         return GestureDetector(
           onTap: () {
             setState(() {
-              _selectedLevel = level['level'];
+              _selectedLevel = level.level;
             });
           },
           child: Container(
@@ -420,7 +518,7 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
                     )
                   : null,
               color: isSelected ? null : AppColors.background,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: isSelected ? AppColors.primaryBlue : AppColors.border,
                 width: isSelected ? 2 : 1,
@@ -429,8 +527,8 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
                   ? [
                       BoxShadow(
                         color: AppColors.primaryBlue.withValues(alpha: 0.3),
-                        blurRadius: 8,
-                        offset: const Offset(0, 4),
+                        blurRadius: 6,
+                        offset: const Offset(0, 3),
                       ),
                     ]
                   : null,
@@ -439,24 +537,27 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
-                  '${level['level']}',
-                  style: AppTextStyles.h4.copyWith(
+                  '${level.level}',
+                  style: AppTextStyles.h5.copyWith(
                     color: isSelected ? AppColors.textOnPrimary : AppColors.textPrimary,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  level['name'].toString().split(' ').first,
-                  style: AppTextStyles.labelSmall.copyWith(
-                    color: isSelected
-                        ? AppColors.textOnPrimary.withValues(alpha: 0.9)
-                        : AppColors.textSecondary,
-                    fontSize: 9,
+                const SizedBox(height: 2),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2.0),
+                  child: Text(
+                    level.name.split(' ').first,
+                    style: AppTextStyles.labelSmall.copyWith(
+                      color: isSelected
+                          ? AppColors.textOnPrimary.withValues(alpha: 0.9)
+                          : AppColors.textSecondary,
+                      fontSize: 8.5,
+                    ),
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),

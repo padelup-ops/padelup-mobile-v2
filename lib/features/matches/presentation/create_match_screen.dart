@@ -1,17 +1,26 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import '../../../core/constants/app_messages.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../shared/widgets/app_snackbar.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../shared/widgets/custom_text_field.dart';
 import '../../../services/club_service.dart';
+import '../../../services/auth_service.dart';
 import '../../../services/match_service.dart';
 import '../../../services/friend_service.dart';
 import '../../../services/notification_service.dart';
 import '../../../services/saved_clubs_service.dart';
 import '../../../shared/models/club_model.dart';
+import '../../../shared/widgets/club_card.dart';
 import '../../../shared/models/match_model.dart';
 import '../../../shared/models/friend_request_model.dart';
+import '../../../shared/utils/profile_completion_guard.dart';
+import '../../../shared/utils/fuzzy_search_utils.dart';
+import '../../../shared/utils/responsive.dart';
 
 class CreateMatchScreen extends StatefulWidget {
   const CreateMatchScreen({super.key});
@@ -24,15 +33,17 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
   final _formKey = GlobalKey<FormState>();
   final _titleController = TextEditingController();
   final _descriptionController = TextEditingController();
+  final ScrollController _dateScrollController = ScrollController();
   
   DateTime _selectedDate = DateTime.now().add(const Duration(days: 1));
   TimeOfDay _selectedTime = const TimeOfDay(hour: 19, minute: 0);
+  int _duration = 90;
   ClubModel? _selectedClub;
-  CourtModel? _selectedCourt;
   MatchType _matchType = MatchType.casual;
   int _maxPlayers = 4;
   int _minSkillLevel = 1;
   int _maxSkillLevel = 8;
+  String _matchEvaluationType = 'new';
   bool _isPublic = true;
   bool _isLoading = false;
 
@@ -44,25 +55,47 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
   @override
   void initState() {
     super.initState();
+    final userEval = AuthService.instance.currentUser?.evaluationType ?? 'new';
+    _matchEvaluationType = userEval;
+    _maxSkillLevel = userEval == 'old' ? 10 : 8;
     _loadClubs();
     _loadFriends();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToSelectedDate());
   }
 
   @override
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _dateScrollController.dispose();
     super.dispose();
+  }
+
+  void _scrollToSelectedDate() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final target = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day);
+    final diff = target.difference(today).inDays;
+    if (diff > 0 && _dateScrollController.hasClients) {
+      final offset = (diff * 74.0).clamp(0.0, _dateScrollController.position.maxScrollExtent);
+      _dateScrollController.animateTo(
+        offset,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    }
   }
 
   Future<void> _loadClubs() async {
     try {
       final clubs = await ClubService.instance.getAllClubs();
+      if (!mounted) return;
       setState(() {
         _availableClubs = clubs;
       });
     } catch (e) {
       print('Error loading clubs: $e');
+      if (!mounted) return;
       setState(() {
         _availableClubs = [];
       });
@@ -70,12 +103,15 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
   }
 
   Future<void> _loadFriends() async {
-    setState(() {
-      _isLoadingFriends = true;
-    });
+    if (mounted) {
+      setState(() {
+        _isLoadingFriends = true;
+      });
+    }
 
     final result = await FriendService.instance.getFriends();
 
+    if (!mounted) return;
     setState(() {
       _isLoadingFriends = false;
       if (result['success']) {
@@ -102,7 +138,7 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
       body: Form(
         key: _formKey,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24.0),
+          padding: responsiveFormPadding(context),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -175,7 +211,9 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
         Wrap(
           spacing: 12,
           runSpacing: 12,
-          children: MatchType.values.map((type) {
+          children: MatchType.values
+              .where((type) => type != MatchType.tournament)
+              .map((type) {
             final isSelected = type == _matchType;
             return GestureDetector(
               onTap: () {
@@ -231,100 +269,329 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Quand',
-          style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w600),
+        // Select Date header
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Sélectionner la date',
+              style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w700),
+            ),
+            IconButton(
+              icon: const Icon(Icons.calendar_month_outlined, size: 20, color: AppColors.textPrimary),
+              tooltip: 'Choisir une date',
+              onPressed: _selectDate,
+            ),
+          ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
+        // Horizontally scrollable date capsules
+        _buildDateSelector(),
+        const SizedBox(height: 24),
+        // Select Time header
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Sélectionner l\'heure',
+              style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w700),
+            ),
+            IconButton(
+              icon: const Icon(Icons.access_time_rounded, size: 20, color: AppColors.textPrimary),
+              tooltip: 'Choisir une heure personnalisée',
+              onPressed: _selectTime,
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        // Time card with selectable time pills
+        _buildTimeSelector(),
+        const SizedBox(height: 24),
+        // Duration section
+        Text(
+          'Durée',
+          style: AppTextStyles.labelMedium.copyWith(
+            color: AppColors.textSecondary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        const SizedBox(height: 8),
         Row(
           children: [
-            Expanded(
-              child: GestureDetector(
-                onTap: _selectDate,
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.calendar_today,
-                            size: 16,
-                            color: AppColors.primaryBlue,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Date',
-                            style: AppTextStyles.labelMedium.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        DateFormat('EEE, MMM d').format(_selectedDate),
-                        style: AppTextStyles.bodyMedium.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: GestureDetector(
-                onTap: _selectTime,
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.schedule,
-                            size: 16,
-                            color: AppColors.primaryBlue,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Heure',
-                            style: AppTextStyles.labelMedium.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _selectedTime.format(context),
-                        style: AppTextStyles.bodyMedium.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            _buildDurationChip(60, '1 heure'),
+            const SizedBox(width: 8),
+            _buildDurationChip(90, '1,5 heures'),
+            const SizedBox(width: 8),
+            _buildDurationChip(120, '2 heures'),
           ],
         ),
       ],
     );
+  }
+
+  Widget _buildDateSelector() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final startDate = _selectedDate.isBefore(today) ? _selectedDate : today;
+    final dates = List.generate(60, (index) => startDate.add(Duration(days: index)));
+
+    return SizedBox(
+      height: 98,
+      child: ListView.builder(
+        controller: _dateScrollController,
+        scrollDirection: Axis.horizontal,
+        itemCount: dates.length,
+        itemBuilder: (context, index) {
+          final date = dates[index];
+          final isSelected = date.year == _selectedDate.year &&
+              date.month == _selectedDate.month &&
+              date.day == _selectedDate.day;
+
+          String weekdayName;
+          try {
+            weekdayName = DateFormat('EEE', 'fr_FR').format(date);
+            weekdayName = weekdayName.replaceAll('.', '');
+            if (weekdayName.isNotEmpty) {
+              weekdayName = weekdayName[0].toUpperCase() + weekdayName.substring(1);
+            }
+          } catch (_) {
+            const days = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+            weekdayName = days[date.weekday - 1];
+          }
+
+          String monthName;
+          try {
+            monthName = DateFormat('MMM', 'fr_FR').format(date);
+            monthName = monthName.replaceAll('.', '');
+            if (monthName.isNotEmpty) {
+              monthName = monthName[0].toUpperCase() + monthName.substring(1);
+            }
+          } catch (_) {
+            const months = ['Janv', 'Févr', 'Mars', 'Avr', 'Mai', 'Juin', 'Juil', 'Août', 'Sept', 'Oct', 'Nov', 'Déc'];
+            monthName = months[date.month - 1];
+          }
+
+          return Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: GestureDetector(
+              onTap: () {
+                setState(() {
+                  _selectedDate = date;
+                  final isToday = date.year == now.year && date.month == now.month && date.day == now.day;
+                  if (isToday) {
+                    final currentSelectedDateTime = DateTime(
+                      date.year,
+                      date.month,
+                      date.day,
+                      _selectedTime.hour,
+                      _selectedTime.minute,
+                    );
+                    if (currentSelectedDateTime.isBefore(now)) {
+                      final nextHour = now.hour < 23 ? now.hour + 1 : 23;
+                      final nextMinute = now.hour < 23 ? 0 : 59;
+                      _selectedTime = TimeOfDay(hour: nextHour, minute: nextMinute);
+                    }
+                  }
+                });
+              },
+              behavior: HitTestBehavior.opaque,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                width: 64,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(
+                  color: isSelected ? AppColors.black : AppColors.surface,
+                  borderRadius: BorderRadius.circular(28),
+                  border: isSelected
+                      ? null
+                      : Border.all(color: AppColors.cardBorder, width: 1.2),
+                  boxShadow: isSelected ? AppShadows.buttonShadow : null,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      weekdayName,
+                      style: AppTextStyles.labelSmall.copyWith(
+                        color: isSelected
+                            ? Colors.white.withValues(alpha: 0.75)
+                            : AppColors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
+                    ),
+                    Text(
+                      '${date.day}',
+                      style: AppTextStyles.h5.copyWith(
+                        color: isSelected ? Colors.white : AppColors.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 20,
+                        height: 1.1,
+                      ),
+                    ),
+                    Text(
+                      monthName,
+                      style: AppTextStyles.labelSmall.copyWith(
+                        color: isSelected
+                            ? Colors.white.withValues(alpha: 0.75)
+                            : AppColors.textTertiary,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildTimeSelector() {
+    final now = DateTime.now();
+    final isToday = _selectedDate.year == now.year &&
+        _selectedDate.month == now.month &&
+        _selectedDate.day == now.day;
+
+    final formattedSelected = _formatTimeFrench(_selectedTime);
+    final defaultSlots = [
+      '08:00', '09:00', '10:00', '11:00', '12:00',
+      '13:00', '14:00', '15:00', '16:00', '17:00',
+      '18:00', '19:00', '20:00', '21:00', '22:00',
+    ];
+
+    final allSlots = List<String>.from(defaultSlots);
+    if (!allSlots.contains(formattedSelected)) {
+      allSlots.add(formattedSelected);
+      allSlots.sort();
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+        boxShadow: AppShadows.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'À partir de',
+            style: AppTextStyles.labelSmall.copyWith(
+              color: AppColors.textTertiary,
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: allSlots.map((slot) {
+              final isSelected = slot == formattedSelected;
+              final parts = slot.split(':');
+              final slotHour = int.parse(parts[0]);
+              final slotMinute = int.parse(parts[1]);
+              final slotDateTime = DateTime(
+                _selectedDate.year,
+                _selectedDate.month,
+                _selectedDate.day,
+                slotHour,
+                slotMinute,
+              );
+              final isPast = isToday && slotDateTime.isBefore(now);
+
+              return GestureDetector(
+                onTap: isPast
+                    ? () {
+                        AppSnackBar.info(
+                          context,
+                          'Ce créneau est déjà passé. Choisissez un horaire à venir.',
+                          duration: const Duration(seconds: 2),
+                        );
+                      }
+                    : () {
+                        setState(() {
+                          _selectedTime = TimeOfDay(hour: slotHour, minute: slotMinute);
+                        });
+                      },
+                behavior: HitTestBehavior.opaque,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? AppColors.black
+                        : isPast
+                            ? AppColors.inputFill
+                            : AppColors.surface,
+                    borderRadius: BorderRadius.circular(20),
+                    border: isSelected || isPast
+                        ? null
+                        : Border.all(color: AppColors.cardBorder, width: 1.2),
+                    boxShadow: isSelected ? AppShadows.buttonShadow : null,
+                  ),
+                  child: Text(
+                    slot,
+                    style: AppTextStyles.labelMedium.copyWith(
+                      color: isSelected
+                          ? Colors.white
+                          : isPast
+                              ? AppColors.textTertiary
+                              : AppColors.textPrimary,
+                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDurationChip(int minutes, String label) {
+    final isSelected = _duration == minutes;
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _duration = minutes;
+        });
+      },
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.black : AppColors.inputFill,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: isSelected ? AppShadows.buttonShadow : null,
+        ),
+        child: Text(
+          label,
+          style: AppTextStyles.labelMedium.copyWith(
+            color: isSelected ? Colors.white : AppColors.textSecondary,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+            fontSize: 12.5,
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _formatTimeFrench(TimeOfDay time) {
+    final hour = time.hour.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
+    return '$hour:$minute';
   }
 
   Widget _buildClubSelection() {
@@ -344,56 +611,65 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
             onPressed: _showClubSelection,
           ),
         ] else ...[
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
+          Material(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: AppColors.primaryBlue, width: 2),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryBlue.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    Icons.sports_tennis,
-                    color: AppColors.primaryBlue,
-                    size: 20,
-                  ),
+              onTap: _showClubSelection,
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.primaryBlue, width: 2),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _selectedClub!.name,
-                        style: AppTextStyles.labelLarge.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 50,
+                      height: 50,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryBlue.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                      if (_selectedCourt != null) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          _selectedCourt!.name,
-                          style: AppTextStyles.bodySmall.copyWith(
-                            color: AppColors.textTertiary,
+                      child: const Icon(
+                        Icons.sports_tennis,
+                        color: AppColors.primaryBlue,
+                        size: 24,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _selectedClub!.name,
+                            style: AppTextStyles.labelLarge.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                        ),
-                      ],
-                    ],
-                  ),
+                          if (_selectedClub!.address.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              _selectedClub!.address,
+                              style: AppTextStyles.bodySmall.copyWith(
+                                color: AppColors.textTertiary,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _showClubSelection,
+                      icon: const Icon(Icons.edit, size: 20),
+                    ),
+                  ],
                 ),
-                IconButton(
-                  onPressed: _showClubSelection,
-                  icon: const Icon(Icons.edit, size: 20),
-                ),
-              ],
+              ),
             ),
           ),
         ],
@@ -470,6 +746,84 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
           ),
           child: Column(
             children: [
+              // Scale toggle
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          if (_matchEvaluationType != 'new') {
+                            setState(() {
+                              _matchEvaluationType = 'new';
+                              _minSkillLevel = 1;
+                              _maxSkillLevel = 8;
+                            });
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          decoration: BoxDecoration(
+                            color: _matchEvaluationType == 'new'
+                                ? AppColors.primaryBlue
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '8 Niveaux (FFT)',
+                            style: AppTextStyles.labelSmall.copyWith(
+                              color: _matchEvaluationType == 'new'
+                                  ? AppColors.textOnPrimary
+                                  : AppColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () {
+                          if (_matchEvaluationType != 'old') {
+                            setState(() {
+                              _matchEvaluationType = 'old';
+                              _minSkillLevel = 1;
+                              _maxSkillLevel = 10;
+                            });
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          decoration: BoxDecoration(
+                            color: _matchEvaluationType == 'old'
+                                ? AppColors.primaryBlue
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '10 Niveaux',
+                            style: AppTextStyles.labelSmall.copyWith(
+                              color: _matchEvaluationType == 'old'
+                                  ? AppColors.textOnPrimary
+                                  : AppColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -487,8 +841,8 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
               RangeSlider(
                 values: RangeValues(_minSkillLevel.toDouble(), _maxSkillLevel.toDouble()),
                 min: 1,
-                max: 8,
-                divisions: 7,
+                max: _matchEvaluationType == 'old' ? 10 : 8,
+                divisions: _matchEvaluationType == 'old' ? 9 : 7,
                 labels: RangeLabels('$_minSkillLevel', '$_maxSkillLevel'),
                 onChanged: (values) {
                   setState(() {
@@ -498,7 +852,7 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
                 },
               ),
               Text(
-                'Les joueurs de niveau $_minSkillLevel-$_maxSkillLevel peuvent rejoindre',
+                'Les joueurs de niveau $_minSkillLevel-$_maxSkillLevel (${_matchEvaluationType == 'old' ? 'sur 10' : 'sur 8'}) peuvent rejoindre',
                 style: AppTextStyles.bodySmall.copyWith(
                   color: AppColors.textTertiary,
                 ),
@@ -740,7 +1094,7 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
                             ),
                             if (friend.skillLevel != null)
                               Text(
-                                'Niveau ${friend.skillLevel}/8',
+                                'Niveau ${friend.skillLevel}',
                                 style: AppTextStyles.bodySmall.copyWith(
                                   color: AppColors.textSecondary,
                                 ),
@@ -761,8 +1115,7 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
 
   Widget _buildCreateButton() {
     final canCreate = _titleController.text.trim().isNotEmpty && 
-                     _selectedClub != null && 
-                     _selectedCourt != null;
+                     _selectedClub != null;
                      
     return CustomButton(
       text: _isLoading ? 'Création du match...' : 'Créer le match',
@@ -772,16 +1125,77 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
   }
 
   Future<void> _selectDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final initialDate = _selectedDate.isBefore(today) ? today : _selectedDate;
+
     final date = await showDatePicker(
       context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 30)),
+      initialDate: initialDate,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 60)),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-              primary: AppColors.primaryBlue,
+            colorScheme: ColorScheme.light(
+              primary: AppColors.black,
+              onPrimary: Colors.white,
+              primaryContainer: AppColors.black,
+              onPrimaryContainer: Colors.white,
+              surface: AppColors.surface,
+              onSurface: AppColors.textPrimary,
+              secondary: AppColors.black,
+              onSecondary: Colors.white,
+            ),
+            datePickerTheme: DatePickerThemeData(
+              backgroundColor: AppColors.surface,
+              headerBackgroundColor: AppColors.black,
+              headerForegroundColor: Colors.white,
+              dayBackgroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return AppColors.black;
+                }
+                return null;
+              }),
+              dayForegroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return Colors.white;
+                }
+                if (states.contains(WidgetState.disabled)) {
+                  return AppColors.textTertiary;
+                }
+                return AppColors.textPrimary;
+              }),
+              todayBackgroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return AppColors.black;
+                }
+                return null;
+              }),
+              todayForegroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return Colors.white;
+                }
+                return AppColors.black;
+              }),
+              yearBackgroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return AppColors.black;
+                }
+                return null;
+              }),
+              yearForegroundColor: WidgetStateProperty.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return Colors.white;
+                }
+                return AppColors.textPrimary;
+              }),
+            ),
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.black,
+                textStyle: const TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ),
           child: child!,
@@ -790,9 +1204,26 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
     );
     
     if (date != null) {
+      final now = DateTime.now();
+      final isSelectedDateToday = date.year == now.year && date.month == now.month && date.day == now.day;
       setState(() {
         _selectedDate = date;
+        if (isSelectedDateToday) {
+          final currentSelectedDateTime = DateTime(
+            date.year,
+            date.month,
+            date.day,
+            _selectedTime.hour,
+            _selectedTime.minute,
+          );
+          if (currentSelectedDateTime.isBefore(now)) {
+            final nextHour = now.hour < 23 ? now.hour + 1 : 23;
+            final nextMinute = now.hour < 23 ? 0 : 59;
+            _selectedTime = TimeOfDay(hour: nextHour, minute: nextMinute);
+          }
+        }
       });
+      _scrollToSelectedDate();
     }
   }
 
@@ -803,8 +1234,59 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: Theme.of(context).colorScheme.copyWith(
-              primary: AppColors.primaryBlue,
+            colorScheme: ColorScheme.light(
+              primary: AppColors.black,
+              onPrimary: Colors.white,
+              primaryContainer: AppColors.black,
+              onPrimaryContainer: Colors.white,
+              surface: AppColors.surface,
+              onSurface: AppColors.textPrimary,
+              surfaceContainerHighest: AppColors.inputFill,
+              onSurfaceVariant: AppColors.textSecondary,
+              secondary: AppColors.black,
+              onSecondary: Colors.white,
+            ),
+            timePickerTheme: TimePickerThemeData(
+              backgroundColor: AppColors.surface,
+              hourMinuteColor: WidgetStateColor.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return AppColors.black;
+                }
+                return AppColors.inputFill;
+              }),
+              hourMinuteTextColor: WidgetStateColor.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return Colors.white;
+                }
+                return AppColors.textPrimary;
+              }),
+              dialHandColor: AppColors.black,
+              dialBackgroundColor: AppColors.inputFill,
+              dialTextColor: WidgetStateColor.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return Colors.white;
+                }
+                return AppColors.textPrimary;
+              }),
+              entryModeIconColor: AppColors.black,
+              dayPeriodColor: WidgetStateColor.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return AppColors.black;
+                }
+                return AppColors.inputFill;
+              }),
+              dayPeriodTextColor: WidgetStateColor.resolveWith((states) {
+                if (states.contains(WidgetState.selected)) {
+                  return Colors.white;
+                }
+                return AppColors.textPrimary;
+              }),
+            ),
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.black,
+                textStyle: const TextStyle(fontWeight: FontWeight.w700),
+              ),
             ),
           ),
           child: child!,
@@ -813,6 +1295,25 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
     );
     
     if (time != null) {
+      final now = DateTime.now();
+      final pickedDateTime = DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        time.hour,
+        time.minute,
+      );
+
+      if (pickedDateTime.isBefore(now)) {
+        if (mounted) {
+          AppSnackBar.error(
+            context,
+            'Cette heure est déjà passée. Choisissez un horaire à venir.',
+          );
+        }
+        return;
+      }
+
       setState(() {
         _selectedTime = time;
       });
@@ -826,10 +1327,9 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) => _ClubSelectionBottomSheet(
         availableClubs: _availableClubs,
-        onClubSelected: (club, court) {
+        onClubSelected: (club) {
           setState(() {
             _selectedClub = club;
-            _selectedCourt = court;
           });
         },
       ),
@@ -837,7 +1337,11 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
   }
 
   Future<void> _handleCreateMatch() async {
-    if (!_formKey.currentState!.validate() || _selectedClub == null || _selectedCourt == null) {
+    if (!ProfileCompletionGuard.check(context, actionName: 'créer un match')) {
+      return;
+    }
+
+    if (!_formKey.currentState!.validate() || _selectedClub == null) {
       return;
     }
 
@@ -858,9 +1362,18 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
         _selectedTime.minute,
       );
 
+      if (matchDateTime.isBefore(DateTime.now())) {
+        setState(() {
+          _isLoading = false;
+        });
+        AppSnackBar.error(
+          context,
+          'La date et l\'heure du match sont déjà passées. Choisissez un horaire à venir.',
+        );
+        return;
+      }
+
       print('Creating match...');
-      // Calculate price per player based on court price and number of players
-      final pricePerPlayer = _selectedCourt!.pricePerHour / _maxPlayers;
 
       // Create match via API
       final result = await MatchService.instance.createMatch(
@@ -868,13 +1381,13 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
         description: _descriptionController.text.trim(),
         matchType: _matchType.name,
         clubId: int.tryParse(_selectedClub!.id) ?? 1,
-        courtId: int.tryParse(_selectedCourt!.id) ?? 1,
         dateTime: matchDateTime,
-        duration: 90, // Default 90 minutes
+        duration: _duration,
         maxPlayers: _maxPlayers,
         minSkillLevel: _minSkillLevel,
         maxSkillLevel: _maxSkillLevel,
-        pricePerPlayer: pricePerPlayer, // Calculated from court price / max players
+        evaluationType: _matchEvaluationType,
+        pricePerPlayer: 0.0,
         isPublic: _isPublic,
       );
 
@@ -936,7 +1449,9 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
               ),
               content: Text(
                 _selectedFriendIds.isNotEmpty
-                  ? 'Votre match a été créé et ${_selectedFriendIds.length} ami(s) ont été invité(s) !'
+                  ? (_selectedFriendIds.length == 1
+                      ? 'Votre match a été créé et 1 ami a été invité !'
+                      : 'Votre match a été créé et ${_selectedFriendIds.length} amis ont été invités !')
                   : _isPublic
                     ? 'Votre match public a été créé avec succès. Les joueurs peuvent maintenant le trouver et le rejoindre !'
                     : 'Votre match privé a été créé avec succès. Partagez les détails du match avec les joueurs pour les inviter.',
@@ -954,6 +1469,12 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
             ),
           );
         } else {
+          if (result['profile_incomplete'] == true ||
+              (result['message'] != null && result['message'].toString().toLowerCase().contains('profil'))) {
+            ProfileCompletionGuard.showIncompleteProfileDialog(context, actionName: 'créer un match');
+            return;
+          }
+
           // Show error dialog
           showDialog(
             context: context,
@@ -1006,7 +1527,10 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
               ),
             ),
             content: Text(
-              'Une erreur s\'est produite lors de la création du match. Veuillez réessayer.\n\nErreur : $e',
+              AppMessages.fromException(
+                e,
+                'Impossible de créer le match. Veuillez réessayer.',
+              ),
               style: AppTextStyles.bodyMedium,
             ),
             actions: [
@@ -1061,10 +1585,10 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
   }
 }
 
-// Separate stateful widget for club selection bottom sheet
+// Separate stateful widget for club selection bottom sheet with pagination & filters
 class _ClubSelectionBottomSheet extends StatefulWidget {
   final List<ClubModel> availableClubs;
-  final Function(ClubModel club, CourtModel court) onClubSelected;
+  final Function(ClubModel club) onClubSelected;
 
   const _ClubSelectionBottomSheet({
     required this.availableClubs,
@@ -1077,66 +1601,212 @@ class _ClubSelectionBottomSheet extends StatefulWidget {
 
 class _ClubSelectionBottomSheetState extends State<_ClubSelectionBottomSheet> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+
+  List<ClubModel> _clubs = [];
   List<ClubModel> _savedClubs = [];
-  List<ClubModel> _filteredClubs = [];
-  bool _isLoadingSavedClubs = true;
+  bool _isLoading = true;
+  bool _isLoadingMore = false;
+  int _currentPage = 1;
+  bool _hasMore = false;
+  int _totalCount = 0;
+  String _selectedFilter = 'all'; // 'all', 'favorites', 'partners', 'top_rated'
+
+  Timer? _searchDebounceTimer;
 
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _loadSavedClubs();
-    _filteredClubs = widget.availableClubs;
+    _loadInitialClubs();
   }
 
   @override
   void dispose() {
+    _searchDebounceTimer?.cancel();
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
   }
 
+  void _onScroll() {
+    if (_scrollController.position.pixels >= _scrollController.position.maxScrollExtent - 150) {
+      if (_hasMore && !_isLoadingMore && !_isLoading && _selectedFilter != 'favorites') {
+        _loadMoreClubs();
+      }
+    }
+  }
+
   Future<void> _loadSavedClubs() async {
     try {
-      final savedClubs = await SavedClubsService.instance.getSavedClubs();
+      final saved = await SavedClubsService.instance.getSavedClubs();
+      if (mounted) {
+        setState(() {
+          _savedClubs = saved;
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _loadInitialClubs() async {
+    setState(() {
+      _isLoading = true;
+      _currentPage = 1;
+    });
+
+    if (_selectedFilter == 'favorites') {
       setState(() {
-        _savedClubs = savedClubs;
-        _isLoadingSavedClubs = false;
+        _isLoading = false;
+        _hasMore = false;
       });
+      return;
+    }
+
+    try {
+      final search = _searchController.text.trim();
+      final bool? isPartner = _selectedFilter == 'partners' ? true : null;
+      final double? minRating = _selectedFilter == 'top_rated' ? 4.0 : null;
+
+      final data = await ClubService.instance.getClubsPaginated(
+        page: 1,
+        pageSize: 10,
+        search: search.isNotEmpty ? search : null,
+        isPartner: isPartner,
+        minRating: minRating,
+      );
+
+      final List<ClubModel> fetched = data['clubs'] as List<ClubModel>;
+      final bool hasMore = data['hasMore'] as bool;
+      final int total = data['total'] as int;
+
+      if (mounted) {
+        setState(() {
+          // If API returns empty (e.g. offline/fallback), use availableClubs
+          if (fetched.isEmpty && search.isEmpty && _selectedFilter == 'all' && widget.availableClubs.isNotEmpty) {
+            _clubs = widget.availableClubs;
+            _hasMore = false;
+            _totalCount = widget.availableClubs.length;
+          } else {
+            _clubs = fetched;
+            _hasMore = hasMore;
+            _totalCount = total;
+          }
+          _isLoading = false;
+        });
+      }
     } catch (e) {
-      print('Error loading saved clubs: $e');
-      setState(() {
-        _savedClubs = [];
-        _isLoadingSavedClubs = false;
+      if (mounted) {
+        setState(() {
+          _clubs = widget.availableClubs;
+          _hasMore = false;
+          _totalCount = widget.availableClubs.length;
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _loadMoreClubs() async {
+    if (_isLoadingMore || !_hasMore || _selectedFilter == 'favorites') return;
+
+    setState(() {
+      _isLoadingMore = true;
+    });
+
+    try {
+      final nextPage = _currentPage + 1;
+      final search = _searchController.text.trim();
+      final bool? isPartner = _selectedFilter == 'partners' ? true : null;
+      final double? minRating = _selectedFilter == 'top_rated' ? 4.0 : null;
+
+      final data = await ClubService.instance.getClubsPaginated(
+        page: nextPage,
+        pageSize: 10,
+        search: search.isNotEmpty ? search : null,
+        isPartner: isPartner,
+        minRating: minRating,
+      );
+
+      final List<ClubModel> newClubs = data['clubs'] as List<ClubModel>;
+      final bool hasMore = data['hasMore'] as bool;
+
+      if (mounted) {
+        setState(() {
+          _currentPage = nextPage;
+          // Deduplicate by ID
+          final existingIds = _clubs.map((c) => c.id).toSet();
+          for (final club in newClubs) {
+            if (!existingIds.contains(club.id)) {
+              _clubs.add(club);
+            }
+          }
+          _hasMore = hasMore;
+          _isLoadingMore = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoadingMore = false;
+        });
+      }
+    }
+  }
+
+  void _onFilterChanged(String filter) {
+    if (_selectedFilter == filter) return;
+    setState(() {
+      _selectedFilter = filter;
+    });
+    _loadInitialClubs();
+  }
+
+  void _onSearchChanged(String query) {
+    setState(() {}); // Instant local fuzzy filter
+    if (_selectedFilter != 'favorites') {
+      _searchDebounceTimer?.cancel();
+      _searchDebounceTimer = Timer(const Duration(milliseconds: 300), () {
+        _loadInitialClubs();
       });
     }
   }
 
-  void _filterClubs(String query) {
-    setState(() {
-      if (query.isEmpty) {
-        _filteredClubs = widget.availableClubs;
-      } else {
-        _filteredClubs = widget.availableClubs.where((club) {
-          return club.name.toLowerCase().contains(query.toLowerCase()) ||
-                 club.address.toLowerCase().contains(query.toLowerCase());
-        }).toList();
-      }
-    });
+  List<ClubModel> _getDisplayClubs() {
+    final query = _searchController.text.trim();
+    if (_selectedFilter == 'favorites') {
+      if (query.isEmpty) return _savedClubs;
+      return _savedClubs.where((club) {
+        return FuzzySearchUtils.matches('${club.name} ${club.address} ${club.city}', query);
+      }).toList();
+    }
+    if (query.isNotEmpty) {
+      return _clubs.where((club) {
+        return FuzzySearchUtils.matches('${club.name} ${club.address} ${club.city}', query);
+      }).toList();
+    }
+    return _clubs;
   }
 
   @override
   Widget build(BuildContext context) {
-    // Filter out saved clubs from other clubs list
-    final savedClubIds = _savedClubs.map((club) => club.id).toSet();
-    final otherClubs = _filteredClubs.where((club) => !savedClubIds.contains(club.id)).toList();
+    final displayClubs = _getDisplayClubs();
+    final viewInsetsBottom = MediaQuery.of(context).viewInsets.bottom;
+    final availableHeight = (MediaQuery.of(context).size.height - viewInsetsBottom).clamp(250.0, MediaQuery.of(context).size.height);
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.8,
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      child: Column(
-        children: [
+    return Padding(
+      padding: EdgeInsets.only(bottom: viewInsetsBottom),
+      child: Container(
+        height: availableHeight * 0.85,
+        decoration: const BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
           // Handle bar
           Container(
             width: 40,
@@ -1148,35 +1818,68 @@ class _ClubSelectionBottomSheetState extends State<_ClubSelectionBottomSheet> {
             ),
           ),
 
-          // Title
+          // Header title
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 16, 24, 8),
-            child: Text(
-              'Sélectionner un club et un terrain',
-              style: AppTextStyles.h5.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Sélectionner un club',
+                  style: AppTextStyles.h5.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!_isLoading && _selectedFilter != 'favorites' && _totalCount > 0) ...[
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryBlue.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          '${displayClubs.length}/$_totalCount',
+                          style: AppTextStyles.labelSmall.copyWith(
+                            color: AppColors.primaryBlue,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    IconButton(
+                      icon: const Icon(Icons.close, color: AppColors.textSecondary, size: 20),
+                      onPressed: () => Navigator.of(context).pop(),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
 
           // Search bar
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 6),
             child: TextField(
               controller: _searchController,
-              onChanged: _filterClubs,
+              onChanged: _onSearchChanged,
               decoration: InputDecoration(
-                hintText: 'Rechercher des clubs...',
+                hintText: 'Rechercher un club par nom ou ville...',
                 hintStyle: AppTextStyles.bodyMedium.copyWith(
                   color: AppColors.textTertiary,
                 ),
-                prefixIcon: Icon(Icons.search, color: AppColors.textTertiary),
+                prefixIcon: const Icon(Icons.search, color: AppColors.textTertiary),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
-                        icon: Icon(Icons.clear, color: AppColors.textTertiary),
+                        icon: const Icon(Icons.clear, color: AppColors.textTertiary),
                         onPressed: () {
                           _searchController.clear();
-                          _filterClubs('');
+                          _onSearchChanged('');
                         },
                       )
                     : null,
@@ -1184,166 +1887,247 @@ class _ClubSelectionBottomSheetState extends State<_ClubSelectionBottomSheet> {
                 fillColor: AppColors.background,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: AppColors.border),
+                  borderSide: const BorderSide(color: AppColors.border),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: AppColors.border),
+                  borderSide: const BorderSide(color: AppColors.border),
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: AppColors.primaryBlue, width: 2),
+                  borderSide: const BorderSide(color: AppColors.primaryBlue, width: 2),
                 ),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               ),
             ),
           ),
 
-          // Clubs list
-          Expanded(
+          // Filter chips
+          SizedBox(
+            height: 44,
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 24.0),
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
               children: [
-                // Favorite Clubs Section
-                if (_isLoadingSavedClubs)
-                  const Padding(
-                    padding: EdgeInsets.all(16.0),
-                    child: Center(
-                      child: CircularProgressIndicator(color: AppColors.primaryBlue),
-                    ),
-                  )
-                else if (_savedClubs.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Icon(Icons.favorite, color: AppColors.error, size: 18),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Clubs favoris',
-                        style: AppTextStyles.labelLarge.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ..._savedClubs.map((club) => _buildClubTile(club)),
-                  const SizedBox(height: 24),
-                ],
-
-                // Other Clubs Section
-                if (otherClubs.isNotEmpty) ...[
-                  Row(
-                    children: [
-                      Icon(Icons.location_on, color: AppColors.textSecondary, size: 18),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Autres clubs',
-                        style: AppTextStyles.labelLarge.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  ...otherClubs.map((club) => _buildClubTile(club)),
-                ],
-
-                // No results message
-                if (_filteredClubs.isEmpty) ...[
-                  const SizedBox(height: 32),
-                  Center(
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.search_off,
-                          size: 48,
-                          color: AppColors.textTertiary,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Aucun club trouvé',
-                          style: AppTextStyles.bodyMedium.copyWith(
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-
-                const SizedBox(height: 24),
+                _buildFilterChip('all', 'Tous', Icons.grid_view),
+                const SizedBox(width: 8),
+                _buildFilterChip('favorites', 'Favoris', Icons.favorite, count: _savedClubs.length),
+                const SizedBox(width: 8),
+                _buildFilterChip('partners', 'Partenaires', Icons.verified),
+                const SizedBox(width: 8),
+                _buildFilterChip('top_rated', 'Top notés (★ 4.0+)', Icons.star),
               ],
             ),
           ),
+
+          const SizedBox(height: 8),
+
+          // Clubs List
+          Expanded(
+            child: _isLoading
+                ? const Center(
+                    child: CircularProgressIndicator(color: AppColors.primaryBlue),
+                  )
+                : displayClubs.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              _selectedFilter == 'favorites' ? Icons.favorite_border : Icons.search_off,
+                              size: 48,
+                              color: AppColors.textTertiary,
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              _selectedFilter == 'favorites'
+                                  ? 'Aucun club favori enregistré'
+                                  : 'Aucun club trouvé',
+                              style: AppTextStyles.bodyMedium.copyWith(
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            if (_selectedFilter == 'favorites') ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                'Ajoutez des clubs à vos favoris pour les retrouver ici',
+                                style: AppTextStyles.bodySmall.copyWith(
+                                  color: AppColors.textTertiary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 4),
+                        itemCount: displayClubs.length + 1,
+                        itemBuilder: (context, index) {
+                          // Bottom footer (Load more button, loader, or all clubs loaded indicator)
+                          if (index == displayClubs.length) {
+                            return _buildFooter(displayClubs.length);
+                          }
+
+                          final club = displayClubs[index];
+                          return _buildClubTile(club);
+                        },
+                      ),
+          ),
         ],
+      ),
+    ),
+  ),
+);
+  }
+
+  Widget _buildFilterChip(String key, String label, IconData icon, {int? count}) {
+    final isSelected = _selectedFilter == key;
+    return GestureDetector(
+      onTap: () => _onFilterChanged(key),
+      behavior: HitTestBehavior.opaque,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: isSelected ? AppColors.black : AppColors.inputFill,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: isSelected ? AppShadows.buttonShadow : null,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 14,
+              color: isSelected ? Colors.white : AppColors.textSecondary,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: AppTextStyles.labelMedium.copyWith(
+                color: isSelected ? Colors.white : AppColors.textSecondary,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                fontSize: 12.5,
+              ),
+            ),
+            if (count != null && count > 0) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? AppColors.primaryLime
+                      : const Color(0xFFE5E7EB),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    color: isSelected ? AppColors.black : AppColors.textPrimary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFooter(int loadedCount) {
+    if (_selectedFilter == 'favorites') {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20.0, horizontal: 16.0),
+        child: Center(
+          child: Text(
+            'Tous vos clubs favoris sont affichés ($loadedCount clubs)',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodySmall.copyWith(
+              color: AppColors.textTertiary,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (_isLoadingMore) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 20.0, horizontal: 16.0),
+        child: Center(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: AppColors.primaryBlue,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                'Chargement des clubs...',
+                style: AppTextStyles.bodySmall.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_hasMore) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 16.0),
+        child: Center(
+          child: OutlinedButton.icon(
+            onPressed: _loadMoreClubs,
+            icon: const Icon(Icons.expand_more, size: 18),
+            label: const Text('Charger plus de clubs'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.primaryBlue,
+              side: const BorderSide(color: AppColors.primaryBlue),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20.0, horizontal: 16.0),
+      child: Center(
+        child: Text(
+          'Tous les clubs disponibles sont affichés ($loadedCount clubs)',
+          textAlign: TextAlign.center,
+          style: AppTextStyles.bodySmall.copyWith(
+            color: AppColors.textTertiary,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildClubTile(ClubModel club) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: AppColors.background,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: ExpansionTile(
-        tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        childrenPadding: const EdgeInsets.symmetric(horizontal: 16),
-        title: Text(
-          club.name,
-          style: AppTextStyles.labelLarge.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            club.address,
-            style: AppTextStyles.bodySmall.copyWith(
-              color: AppColors.textTertiary,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-        children: club.courts.map((court) {
-          return Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: ListTile(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-              tileColor: AppColors.surface,
-              title: Text(
-                court.name,
-                style: AppTextStyles.bodyMedium.copyWith(
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              subtitle: Text(
-                '${court.type} • €${court.pricePerHour.toInt()}/hr',
-                style: AppTextStyles.bodySmall.copyWith(
-                  color: AppColors.textSecondary,
-                ),
-              ),
-              trailing: Icon(
-                Icons.arrow_forward_ios,
-                size: 16,
-                color: AppColors.textTertiary,
-              ),
-              onTap: () {
-                widget.onClubSelected(club, court);
-                Navigator.of(context).pop();
-              },
-            ),
-          );
-        }).toList(),
-      ),
+    return ClubCard(
+      club: club,
+      onTap: () {
+        widget.onClubSelected(club);
+        Navigator.of(context).pop();
+      },
     );
   }
 }

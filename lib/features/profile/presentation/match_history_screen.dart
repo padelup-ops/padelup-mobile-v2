@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/models/match_model.dart';
 import '../../../services/match_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../matches/presentation/match_detail_screen.dart';
+import '../../../shared/widgets/match_card.dart';
 
 class MatchHistoryScreen extends StatefulWidget {
   const MatchHistoryScreen({super.key});
@@ -38,16 +38,18 @@ class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
       final allMatches = await MatchService.instance.getMyMatches();
 
       if (mounted) {
-        // Filter for completed matches only
-        final completedMatches = allMatches
-            .where((match) => match.status == MatchStatus.completed)
+        // Filter for completed and cancelled matches
+        final historyMatches = allMatches
+            .where((match) => 
+                match.status == MatchStatus.completed || 
+                match.status == MatchStatus.cancelled)
             .toList();
 
         // Sort by date (most recent first)
-        completedMatches.sort((a, b) => b.dateTime.compareTo(a.dateTime));
+        historyMatches.sort((a, b) => b.dateTime.compareTo(a.dateTime));
 
         setState(() {
-          _matches = completedMatches;
+          _matches = historyMatches;
           _isLoading = false;
         });
       }
@@ -110,7 +112,7 @@ class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
             ),
             const SizedBox(height: 12),
             Text(
-              'Vos matchs terminés apparaîtront ici.\nRejoignez ou créez un match pour commencer!',
+              'Vos matchs terminés ou annulés apparaîtront ici.\nRejoignez ou créez un match pour commencer !',
               style: AppTextStyles.bodyMedium.copyWith(
                 color: AppColors.textSecondary,
               ),
@@ -123,197 +125,11 @@ class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
   }
 
   Widget _buildMatchCard(MatchModel match) {
-    // Determine if user won by checking if user ID is in winners or losers list
-    bool? didWin;
-    if (_currentUserId != null) {
-      if (match.winnerIds.contains(_currentUserId)) {
-        didWin = true;
-      } else if (match.loserIds.contains(_currentUserId)) {
-        didWin = false;
-      }
-    }
-
-    // If match result is not recorded yet, don't show result badge
-    final resultColor = didWin == true
-        ? AppColors.secondary
-        : didWin == false
-            ? AppColors.error
-            : AppColors.textTertiary;
-    final resultText = didWin == true
-        ? 'GAGNÉ'
-        : didWin == false
-            ? 'PERDU'
-            : 'SANS RÉSULTAT';
-    final resultIcon = didWin == true
-        ? Icons.emoji_events
-        : didWin == false
-            ? Icons.close
-            : Icons.help_outline;
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: AppColors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => _navigateToMatchDetail(match),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    // Result badge
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: resultColor.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: resultColor),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            resultIcon,
-                            size: 16,
-                            color: resultColor,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            resultText,
-                            style: AppTextStyles.labelSmall.copyWith(
-                              color: resultColor,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    // Match type badge
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _getMatchTypeColor(match.type).withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        match.type.name.toUpperCase(),
-                        style: AppTextStyles.labelSmall.copyWith(
-                          color: _getMatchTypeColor(match.type),
-                          fontWeight: FontWeight.w600,
-                          fontSize: 10,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  match.title,
-                  style: AppTextStyles.h6.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.location_on,
-                      size: 14,
-                      color: AppColors.textTertiary,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        match.location.clubName,
-                        style: AppTextStyles.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.calendar_today,
-                      size: 14,
-                      color: AppColors.textTertiary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      DateFormat('MMM dd, yyyy • hh:mm a').format(match.dateTime),
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.people,
-                      size: 14,
-                      color: AppColors.textTertiary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${match.players.length} joueurs',
-                      style: AppTextStyles.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const Spacer(),
-                    Icon(
-                      Icons.arrow_forward_ios,
-                      size: 14,
-                      color: AppColors.textTertiary,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return MatchCard(
+      match: match,
+      currentUserId: _currentUserId?.toString(),
+      onTap: () => _navigateToMatchDetail(match),
     );
-  }
-
-  Color _getMatchTypeColor(MatchType type) {
-    switch (type) {
-      case MatchType.casual:
-        return AppColors.secondary;
-      case MatchType.competitive:
-        return AppColors.primaryBlue;
-      case MatchType.tournament:
-        return AppColors.warning;
-      case MatchType.training:
-        return AppColors.courtGreen;
-    }
   }
 
   void _navigateToMatchDetail(MatchModel match) {
@@ -324,3 +140,4 @@ class _MatchHistoryScreenState extends State<MatchHistoryScreen> {
     );
   }
 }
+

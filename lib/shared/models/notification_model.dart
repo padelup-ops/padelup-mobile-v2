@@ -38,7 +38,7 @@ class NotificationModel {
       message: json['message'] ?? '',
       isRead: json['is_read'] ?? false,
       createdAt: json['created_at'] != null
-          ? DateTime.parse(json['created_at'])
+          ? DateTime.parse(json['created_at']).toLocal()
           : DateTime.now(),
       matchId: json['match'],
       matchInfo: json['match_info'],
@@ -68,14 +68,41 @@ class NotificationModel {
   bool get isMatchReminder => type == 'match_reminder';
   bool get isMatchAccepted => type == 'match_accepted';
   bool get isMatchCancelled => type == 'match_cancelled';
+  bool get isMatchEnded => type == 'match_ended';
+  bool get isMatchAutoResolved => type == 'match_auto_resolved';
+  bool get isMatchComment => type == 'match_comment';
+  bool get isMatchPlayerLeft => type == 'match_player_left';
+  bool get isMatchPlayerKicked => type == 'match_player_kicked';
+  bool get isMatchPlayerJoined => type == 'match_player_joined';
+  bool get isMatchEdited => type == 'match_edited';
+  bool get isMatchDeleted => type == 'match_deleted';
+  bool get isPublicMatchCreated => type == 'public_match_created';
   bool get isFriendRequest => type == 'friend_request';
   bool get isFriendAccepted => type == 'friend_accepted';
   bool get isAchievement => type == 'achievement';
 
   // Helper to determine navigation destination
   String? get navigationDestination {
-    if (isMatchInvite || isMatchReminder || isMatchAccepted || isMatchCancelled) {
-      return 'match_detail';
+    if (isMatchDeleted) {
+      return null;
+    } else if (isMatchEnded ||
+        (isMatchReminder &&
+            (message.toLowerCase().contains('terminé') ||
+                message.toLowerCase().contains('évaluer') ||
+                message.toLowerCase().contains('noter')))) {
+      return 'match_rating';
+    } else if (isMatchInvite ||
+        isMatchReminder ||
+        isMatchAccepted ||
+        isMatchCancelled ||
+        isMatchAutoResolved ||
+        isMatchComment ||
+        isMatchPlayerLeft ||
+        isMatchPlayerKicked ||
+        isMatchPlayerJoined ||
+        isMatchEdited ||
+        isPublicMatchCreated) {
+      return matchId != null ? 'match_detail' : null;
     } else if (isFriendRequest || isFriendAccepted) {
       return 'friends';
     } else if (isAchievement) {
@@ -86,11 +113,42 @@ class NotificationModel {
 
   // Helper to get the ID for navigation
   int? get navigationId {
-    if (isMatchInvite || isMatchReminder || isMatchAccepted || isMatchCancelled) {
+    if (isMatchInvite ||
+        isMatchReminder ||
+        isMatchAccepted ||
+        isMatchCancelled ||
+        isMatchEnded ||
+        isMatchAutoResolved ||
+        isMatchComment ||
+        isMatchPlayerLeft ||
+        isMatchPlayerKicked ||
+        isMatchPlayerJoined ||
+        isMatchEdited ||
+        isPublicMatchCreated) {
       return matchId;
     } else if (isFriendRequest || isFriendAccepted) {
       return friendRequestId;
     }
     return null;
+  }
+
+  // Helper to get formatted message preferring full names where applicable
+  String get displayMessage {
+    if (isFriendRequest && friendRequestInfo != null) {
+      final senderName = friendRequestInfo!['sender_full_name'] ??
+          friendRequestInfo!['sender_name'];
+      if (senderName != null && senderName.toString().trim().isNotEmpty) {
+        return "$senderName vous a envoyé une demande d'ami";
+      }
+    } else if (isFriendAccepted && friendRequestInfo != null) {
+      final responderName = friendRequestInfo!['receiver_full_name'] ??
+          friendRequestInfo!['receiver_name'] ??
+          friendRequestInfo!['sender_full_name'] ??
+          friendRequestInfo!['sender_name'];
+      if (responderName != null && responderName.toString().trim().isNotEmpty) {
+        return "$responderName a accepté votre demande d'ami";
+      }
+    }
+    return message;
   }
 }

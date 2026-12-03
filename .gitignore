@@ -43,3 +43,13 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Copie publique (padelup-ops/padelup-mobile-v2) : clés et réglages privés jamais publiés. Ils restent dans le dépôt
+# du développeur (padelup-mobile-forked) ; le build de test reçoit les fichiers Firebase chiffrés (dépôt plie).
+android/key.properties
+android/app/*.jks
+android/app/google-services*.json
+ios/Runner/GoogleService-Info.plist
+ios/Runner.xcworkspace/GoogleService-Info.plist
+lib/firebase_options.dart
+ios/fastlane/

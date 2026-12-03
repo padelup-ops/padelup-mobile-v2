@@ -1,6 +1,7 @@
 import '../core/services/http_service.dart';
 import '../core/config/api_config.dart';
 import '../shared/models/notification_model.dart';
+import '../core/constants/app_messages.dart';
 
 class NotificationService {
   static NotificationService? _instance;
@@ -19,7 +20,10 @@ class NotificationService {
   // Get notifications
   Future<Map<String, dynamic>> getNotifications({bool unreadOnly = false}) async {
     try {
-      final queryParams = unreadOnly ? {'unread_only': 'true'} : null;
+      final queryParams = <String, String>{'target': 'mobile'};
+      if (unreadOnly) {
+        queryParams['unread_only'] = 'true';
+      }
       final response = await HttpService.getList(
         ApiConfig.notifications,
         queryParams: queryParams,
@@ -39,7 +43,7 @@ class NotificationService {
         'unread_count': _unreadCount,
       };
     } catch (e) {
-      return {'success': false, 'message': 'Failed to get notifications: $e'};
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible de charger vos notifications. Veuillez réessayer.")};
     }
   }
 
@@ -68,7 +72,7 @@ class NotificationService {
         'message': response['message'] ?? 'Notifications marked as read',
       };
     } catch (e) {
-      return {'success': false, 'message': 'Failed to mark notifications as read: $e'};
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible de marquer les notifications comme lues. Veuillez réessayer.")};
     }
   }
 
@@ -99,7 +103,7 @@ class NotificationService {
         'count': _unreadCount,
       };
     } catch (e) {
-      return {'success': false, 'message': 'Failed to get unread count: $e'};
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible de charger vos notifications. Veuillez réessayer.")};
     }
   }
 
@@ -128,12 +132,55 @@ class NotificationService {
         'results': response['results'] ?? [],
       };
     } catch (e) {
-      return {'success': false, 'message': 'Failed to invite friends: $e'};
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible d'inviter vos amis. Veuillez réessayer.")};
     }
   }
 
   // Reset unread count cache (useful after logout)
   void resetUnreadCount() {
     _unreadCount = 0;
+  }
+
+  // Delete single notification
+  Future<Map<String, dynamic>> deleteNotification(int notificationId) async {
+    try {
+      final response = await HttpService.delete(
+        '${ApiConfig.notifications}$notificationId/',
+      );
+
+      if (response.containsKey('error')) {
+        return {'success': false, 'message': response['error']};
+      }
+
+      await getNotifications();
+      return {
+        'success': true,
+        'message': response['message'] ?? 'Notification supprimée',
+      };
+    } catch (e) {
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible de supprimer la notification. Veuillez réessayer.")};
+    }
+  }
+
+  // Delete all notifications (bulk)
+  Future<Map<String, dynamic>> deleteAllNotifications() async {
+    try {
+      final response = await HttpService.delete(
+        ApiConfig.notifications,
+        body: {'target': 'mobile'},
+      );
+
+      if (response.containsKey('error')) {
+        return {'success': false, 'message': response['error']};
+      }
+
+      _unreadCount = 0;
+      return {
+        'success': true,
+        'message': response['message'] ?? 'Toutes les notifications ont été supprimées',
+      };
+    } catch (e) {
+      return {'success': false, 'message': AppMessages.fromException(e, "Impossible de supprimer la notification. Veuillez réessayer.")};
+    }
   }
 }

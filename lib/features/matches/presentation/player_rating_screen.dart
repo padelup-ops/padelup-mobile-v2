@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../../shared/models/match_model.dart';
 import '../../../services/match_service.dart';
+import '../../../core/constants/app_messages.dart';
 import '../../../core/constants/tier_constants.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_text_styles.dart';
+import '../../../shared/widgets/app_snackbar.dart';
 
 class PlayerRatingScreen extends StatefulWidget {
   final MatchModel match;
@@ -47,12 +49,9 @@ class _PlayerRatingScreenState extends State<PlayerRatingScreen> {
     );
 
     if (!allRated) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Veuillez noter tous les joueurs avant de soumettre'),
-          backgroundColor: AppColors.warning,
-          behavior: SnackBarBehavior.floating,
-        ),
+      AppSnackBar.warning(
+        context,
+        'Veuillez noter tous les joueurs avant de valider.',
       );
       return;
     }
@@ -68,30 +67,25 @@ class _PlayerRatingScreenState extends State<PlayerRatingScreen> {
       if (!mounted) return;
 
       if (result['success'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? 'Notes soumises avec succès!'),
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-          ),
+        AppSnackBar.success(
+          context,
+          result['message'] ?? 'Merci ! Vos notes ont bien été envoyées.',
         );
         Navigator.of(context).pop(true); // Return true to indicate success
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result['message'] ?? 'Échec de la soumission des notes'),
-            backgroundColor: AppColors.error,
-            behavior: SnackBarBehavior.floating,
-          ),
+        AppSnackBar.error(
+          context,
+          result['message'] ??
+              "Impossible d'envoyer vos notes. Veuillez réessayer.",
         );
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Erreur: $e'),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
+      AppSnackBar.error(
+        context,
+        AppMessages.fromException(
+          e,
+          "Impossible d'envoyer vos notes. Veuillez réessayer.",
         ),
       );
     } finally {
@@ -180,7 +174,7 @@ class _PlayerRatingScreenState extends State<PlayerRatingScreen> {
               itemBuilder: (context, index) {
                 final player = widget.playersToRate[index];
                 final userId = player.userId ?? '';
-                final userName = player.userName ?? 'Joueur inconnu';
+                final userName = player.displayName;
                 final userAvatar = player.userAvatar;
                 final userSkillLevel = player.userSkillLevel ?? 4;
                 final currentRating = _playerRatings[userId] ?? 4;
@@ -321,6 +315,7 @@ class _PlayerRatingScreenState extends State<PlayerRatingScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
@@ -329,12 +324,16 @@ class _PlayerRatingScreenState extends State<PlayerRatingScreen> {
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              Text(
-                                tierInfo.description,
-                                style: AppTextStyles.bodySmall.copyWith(
-                                  color: tierInfo.color,
-                                  fontStyle: FontStyle.italic,
-                                  fontWeight: FontWeight.w500,
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  tierInfo.description,
+                                  textAlign: TextAlign.end,
+                                  style: AppTextStyles.bodySmall.copyWith(
+                                    color: tierInfo.color,
+                                    fontStyle: FontStyle.italic,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
                               ),
                             ],

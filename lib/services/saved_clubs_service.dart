@@ -1,48 +1,40 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
+import '../core/services/http_service.dart';
 import '../shared/models/club_model.dart';
-import '../core/services/storage_service.dart';
-import '../core/config/api_config.dart';
 
 class SavedClubsService {
   static final SavedClubsService instance = SavedClubsService._internal();
   factory SavedClubsService() => instance;
   SavedClubsService._internal();
 
-
   // Cache saved club IDs
   Set<String> _savedClubIds = {};
+  
+  // Cache mapping: clubId -> SavedClub relation ID
+  final Map<String, String> _clubToSavedRecordId = {};
 
   /// Get all saved clubs for the current user
   Future<List<ClubModel>> getSavedClubs() async {
     try {
-      final token = await StorageService.getToken();
-      if (token == null) {
-        return [];
-      }
-
-      final response = await http.get(
-        ApiConfig.url('/saved-clubs/'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Token $token',
-        },
+      final response = await HttpService.getList(
+        '/saved-clubs/',
+        requireAuth: true,
       );
 
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body) as List;
-        // The API returns objects with 'club_details' nested inside
-        final clubs = data.map((item) {
-          // Extract the club_details from each saved club item
-          final clubDetails = item['club_details'] as Map<String, dynamic>;
-          return ClubModel.fromJson(clubDetails);
-        }).toList();
-        _savedClubIds = clubs.map((club) => club.id).toSet();
-        return clubs;
-      } else {
-        print('Failed to load saved clubs: ${response.statusCode}');
-        return [];
-      }
+      final clubs = response.map((item) {
+        // Extract the club_details from each saved club item
+        final clubDetails = item['club_details'] as Map<String, dynamic>;
+        final club = ClubModel.fromJson(clubDetails);
+        
+        // Map the club ID to the SavedClub relationship ID
+        if (item['id'] != null) {
+          _clubToSavedRecordId[club.id] = item['id'].toString();
+        }
+        
+        return club;
+      }).toList();
+      
+      _savedClubIds = clubs.map((club) => club.id).toSet();
+      return clubs;
     } catch (e) {
       print('Error fetching saved clubs: $e');
       return [];
@@ -57,58 +49,51 @@ class SavedClubsService {
   /// Save a club to favorites
   Future<bool> saveClub(String clubId) async {
     try {
-      final token = await StorageService.getToken();
-      if (token == null) {
-        return false;
-      }
-
-      final response = await http.post(
-        ApiConfig.url('/saved-clubs/'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Token $token',
+      final response = await HttpService.post(
+        '/saved-clubs/',
+        body: {
+          'club_id': int.tryParse(clubId) ?? clubId,
         },
-        body: json.encode({
-          'club_id': int.parse(clubId),
-        }),
+        requireAuth: true,
       );
 
-      if (response.statusCode == 201) {
-        _savedClubIds.add(clubId);
-        return true;
-      } else {
-        print('Failed to save club: ${response.statusCode} - ${response.body}');
+      if (response.containsKey('error')) {
+        print('Failed to save club: ${response['error']}');
         return false;
       }
+
+      // Map the club ID to the newly created SavedClub relationship ID
+      final savedRecordId = response['id']?.toString();
+      if (savedRecordId != null) {
+        _clubToSavedRecordId[clubId] = savedRecordId;
+      }
+
+      _savedClubIds.add(clubId);
+      return true;
     } catch (e) {
       print('Error saving club: $e');
       return false;
     }
   }
 
-  /// Remove a club from favorites
   Future<bool> unsaveClub(String clubId) async {
     try {
-      final token = await StorageService.getToken();
-      if (token == null) {
-        return false;
-      }
-
-      final response = await http.delete(
-        ApiConfig.url('/saved-clubs/$clubId/'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Token $token',
+      final response = await HttpService.delete(
+        '/saved-clubs/',
+        body: {
+          'club_id': int.tryParse(clubId) ?? clubId,
         },
+        requireAuth: true,
       );
 
-      if (response.statusCode == 204) {
-        _savedClubIds.remove(clubId);
-        return true;
-      } else {
-        print('Failed to unsave club: ${response.statusCode}');
+      if (response.containsKey('error')) {
+        print('Failed to unsave club: ${response['error']}');
         return false;
       }
+
+      _savedClubIds.remove(clubId);
+      _clubToSavedRecordId.remove(clubId);
+      return true;
     } catch (e) {
       print('Error unsaving club: $e');
       return false;
@@ -127,5 +112,6 @@ class SavedClubsService {
   /// Clear the saved clubs cache
   void clearCache() {
     _savedClubIds.clear();
+    _clubToSavedRecordId.clear();
   }
 }

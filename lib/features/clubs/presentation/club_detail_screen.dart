@@ -1,13 +1,19 @@
+import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_shadows.dart';
 import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../shared/widgets/custom_map.dart';
 import '../../../shared/models/club_model.dart';
 import '../../../services/saved_clubs_service.dart';
 import 'booking_screen.dart';
+import '../../../shared/utils/profile_completion_guard.dart';
+import '../../../shared/widgets/app_snackbar.dart';
 
 class ClubDetailScreen extends StatefulWidget {
   final ClubModel club;
@@ -36,7 +42,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
   }
 
   Future<void> _checkIfSaved() async {
-    final savedClubs = await SavedClubsService.instance.getSavedClubs();
+    await SavedClubsService.instance.getSavedClubs();
     if (mounted) {
       setState(() {
         _isSaved = SavedClubsService.instance.isClubSaved(widget.club.id);
@@ -63,20 +69,15 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
 
       // Show feedback
       if (success) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_isSaved ? 'Club ajouté aux favoris' : 'Club retiré des favoris'),
-            duration: const Duration(seconds: 2),
-            backgroundColor: AppColors.secondary,
-          ),
+        AppSnackBar.success(
+          context,
+          _isSaved ? 'Club ajouté à vos favoris.' : 'Club retiré de vos favoris.',
+          duration: const Duration(seconds: 2),
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Échec de la mise à jour du statut favori'),
-            duration: Duration(seconds: 2),
-            backgroundColor: AppColors.error,
-          ),
+        AppSnackBar.error(
+          context,
+          'Impossible de mettre à jour vos favoris. Veuillez réessayer.',
         );
       }
     }
@@ -116,8 +117,13 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
   }
 
   Widget _buildSliverAppBar() {
+    // 250 on phones as before. Taller on wide screens (unfolded foldables,
+    // tablets) so the photos aren't cropped into a thin panorama.
+    final width = MediaQuery.sizeOf(context).width;
+    final expandedHeight = width < 600 ? 250.0 : math.min(width / 2, 400.0);
+
     return SliverAppBar(
-      expandedHeight: 250,
+      expandedHeight: expandedHeight,
       pinned: true,
       backgroundColor: AppColors.surface,
       leading: Container(
@@ -138,13 +144,28 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
             color: Colors.black.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(20),
           ),
-          child: IconButton(
-            icon: Icon(
-              _isSaved ? Icons.favorite : Icons.favorite_border,
-              color: _isSaved ? Colors.red : Colors.white,
-            ),
-            onPressed: _isSaving ? null : _toggleSave,
-          ),
+          child: _isSaving
+              ? const SizedBox(
+                  width: 48,
+                  height: 48,
+                  child: Center(
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
+                    ),
+                  ),
+                )
+              : IconButton(
+                  icon: Icon(
+                    _isSaved ? Icons.favorite : Icons.favorite_border,
+                    color: _isSaved ? Colors.red : Colors.white,
+                  ),
+                  onPressed: _toggleSave,
+                ),
         ),
       ],
       flexibleSpace: FlexibleSpaceBar(
@@ -382,8 +403,30 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                 type: ButtonType.text,
                 isExpanded: false,
                 height: 32,
-                onPressed: () {
-                  // Handle directions
+                onPressed: () async {
+                  final latitude = widget.club.latitude;
+                  final longitude = widget.club.longitude;
+                  final url = Platform.isIOS
+                      ? Uri.parse('https://maps.apple.com/?daddr=$latitude,$longitude')
+                      : Uri.parse('https://www.google.com/maps/dir/?api=1&destination=$latitude,$longitude');
+                  try {
+                    // Modern operating systems restrict package queries, so canLaunchUrl returns false
+                    // unless configuration files are updated. Calling launchUrl directly bypasses this.
+                    final success = await launchUrl(url, mode: LaunchMode.externalApplication);
+                    if (!success && mounted) {
+                      AppSnackBar.error(
+                        context,
+                        "Impossible d'ouvrir l'itinéraire. Vérifiez qu'une application de cartes est installée.",
+                      );
+                    }
+                  } catch (e) {
+                    if (mounted) {
+                      AppSnackBar.error(
+                        context,
+                        "Impossible d'ouvrir l'itinéraire. Vérifiez qu'une application de cartes est installée.",
+                      );
+                    }
+                  }
                 },
               ),
             ],
@@ -451,27 +494,26 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                   margin: const EdgeInsets.only(bottom: 12),
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.divider),
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.cardBorder, width: 1.2),
+                    boxShadow: AppShadows.cardShadow,
                   ),
                   child: Row(
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: court.isIndoor
-                              ? AppColors.primaryBlue.withValues(alpha: 0.1)
-                              : AppColors.secondary.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
+                          color: AppColors.inputFill,
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
-                          court.isIndoor ? Icons.home : Icons.wb_sunny,
-                          color: court.isIndoor ? AppColors.primaryBlue : AppColors.secondary,
+                          court.isIndoor ? Symbols.roofing_rounded : Symbols.wb_sunny_rounded,
+                          color: AppColors.black,
                           size: 20,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 14),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -479,7 +521,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                             Text(
                               court.name,
                               style: AppTextStyles.labelLarge.copyWith(
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                             Text(
@@ -491,22 +533,19 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                           ],
                         ),
                       ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text(
-                            '€${court.pricePerHour.toInt()}/hr',
-                            style: AppTextStyles.labelMedium.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '€${court.pricePerHour.toInt()}/hr',
+                          style: AppTextStyles.labelMedium.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: AppColors.black,
                           ),
-                          Text(
-                            'par heure',
-                            style: AppTextStyles.labelSmall.copyWith(
-                              color: AppColors.textTertiary,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
@@ -527,13 +566,14 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
         children: [
           Text(
             'Installations et équipements',
-            style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w600),
+            style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 16),
           Expanded(
             child: GridView.builder(
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
+              // 2 columns on phones, more on wide screens.
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 200,
                 childAspectRatio: 3,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
@@ -542,24 +582,28 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
               itemBuilder: (context, index) {
                 final amenity = widget.club.amenities[index];
                 return Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                   decoration: BoxDecoration(
-                    color: AppColors.background,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.divider),
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.cardBorder, width: 1.2),
+                    boxShadow: AppShadows.cardShadow,
                   ),
                   child: Row(
                     children: [
                       Icon(
                         _getAmenityIcon(amenity),
-                        color: AppColors.primaryBlue,
+                        color: AppColors.black,
                         size: 20,
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(
                           amenity,
-                          style: AppTextStyles.labelMedium,
+                          style: AppTextStyles.labelMedium.copyWith(
+                            color: AppColors.textPrimary,
+                            fontWeight: FontWeight.w600,
+                          ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -583,7 +627,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
         children: [
           Text(
             'Heures d\'ouverture',
-            style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w600),
+            style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 16),
           Expanded(
@@ -594,26 +638,51 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
                   decoration: BoxDecoration(
-                    color: isToday ? AppColors.primaryBlue.withValues(alpha: 0.1) : AppColors.background,
-                    borderRadius: BorderRadius.circular(12),
+                    color: isToday ? AppColors.inputFill : AppColors.surface,
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: isToday ? AppColors.primaryBlue : AppColors.divider,
+                      color: isToday ? AppColors.black : AppColors.cardBorder,
+                      width: isToday ? 1.5 : 1.2,
                     ),
+                    boxShadow: AppShadows.cardShadow,
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        entry.key,
-                        style: AppTextStyles.labelLarge.copyWith(
-                          fontWeight: isToday ? FontWeight.w600 : FontWeight.w500,
-                          color: isToday ? AppColors.primaryBlue : AppColors.textPrimary,
-                        ),
+                      Row(
+                        children: [
+                          Text(
+                            entry.key,
+                            style: AppTextStyles.labelLarge.copyWith(
+                              fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          if (isToday) ...[
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                'Aujourd\'hui',
+                                style: AppTextStyles.labelSmall.copyWith(
+                                  color: AppColors.black,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       Text(
                         entry.value,
                         style: AppTextStyles.labelMedium.copyWith(
-                          color: isToday ? AppColors.primaryBlue : AppColors.textSecondary,
+                          color: isToday ? AppColors.black : AppColors.textSecondary,
+                          fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
                         ),
                       ),
                     ],
@@ -628,42 +697,97 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
   }
 
   Widget _buildBookingFAB() {
+    final priceStr = widget.club.priceRange.min > 0
+        ? '€${widget.club.priceRange.min.toStringAsFixed(0)}'
+        : '€35';
+
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 24),
-      width: double.infinity,
-      child: CustomButton(
-        text: 'Réserver un terrain',
-        onPressed: () async {
-          // If club has a reservation link, open it; otherwise use booking screen
-          if (widget.club.contact.reservationLink != null &&
-              widget.club.contact.reservationLink!.isNotEmpty) {
-            final url = Uri.parse(widget.club.contact.reservationLink!);
-            if (await canLaunchUrl(url)) {
-              await launchUrl(url, mode: LaunchMode.externalApplication);
-            } else {
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Impossible d\'ouvrir le lien de réservation'),
-                    backgroundColor: AppColors.error,
+      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: AppColors.darkCard,
+        borderRadius: BorderRadius.circular(36),
+        boxShadow: AppShadows.podShadow,
+      ),
+      child: Row(
+        children: [
+          const SizedBox(width: 8),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                priceStr,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const Text(
+                '/heure',
+                style: TextStyle(
+                  color: Colors.white54,
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
+          const Spacer(),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.black,
+              elevation: 0,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(24),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+            ),
+            onPressed: () async {
+              if (!ProfileCompletionGuard.check(context, actionName: 'réserver un terrain')) {
+                return;
+              }
+
+              // If club has a reservation link, open it; otherwise use booking screen
+              if (widget.club.contact.reservationLink != null &&
+                  widget.club.contact.reservationLink!.isNotEmpty) {
+                final url = Uri.parse(widget.club.contact.reservationLink!);
+                try {
+                  final success = await launchUrl(url);
+                  if (!success && mounted) {
+                    AppSnackBar.error(
+                      context,
+                      "Impossible d'ouvrir la page de réservation du club. Veuillez réessayer.",
+                    );
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    AppSnackBar.error(
+                      context,
+                      "Impossible d'ouvrir la page de réservation du club. Veuillez réessayer.",
+                    );
+                  }
+                }
+              } else {
+                // Fall back to in-app booking screen
+                Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (context) => BookingScreen(club: widget.club),
                   ),
                 );
               }
-            }
-          } else {
-            // Fall back to in-app booking screen
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (context) => BookingScreen(club: widget.club),
+            },
+            child: const Text(
+              'Réserver',
+              style: TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                color: AppColors.black,
               ),
-            );
-          }
-        },
-        leading: const Icon(
-          Icons.event_available,
-          color: AppColors.textOnPrimary,
-          size: 20,
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -671,26 +795,26 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
   IconData _getAmenityIcon(String amenity) {
     switch (amenity.toLowerCase()) {
       case 'parking':
-        return Icons.local_parking;
+        return Symbols.local_parking_rounded;
       case 'pro shop':
-        return Icons.store;
+        return Symbols.store_rounded;
       case 'lockers':
-        return Icons.lock;
+        return Symbols.lock_rounded;
       case 'shower':
-        return Icons.shower;
+        return Symbols.shower_rounded;
       case 'café':
       case 'restaurant':
-        return Icons.restaurant;
+        return Symbols.restaurant_rounded;
       case 'equipment rental':
-        return Icons.sports_tennis;
+        return Symbols.sports_tennis_rounded;
       case 'vip lounge':
-        return Icons.airline_seat_recline_extra;
+        return Symbols.chair_rounded;
       case 'spa':
-        return Icons.spa;
+        return Symbols.spa_rounded;
       case 'personal training':
-        return Icons.fitness_center;
+        return Symbols.fitness_center_rounded;
       default:
-        return Icons.check_circle;
+        return Symbols.check_circle_rounded;
     }
   }
 

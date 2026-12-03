@@ -2,6 +2,7 @@ class ClubModel {
   final String id;
   final String name;
   final String address;
+  final String city;
   final double latitude;
   final double longitude;
   final List<String> images;
@@ -20,6 +21,7 @@ class ClubModel {
     required this.id,
     required this.name,
     required this.address,
+    this.city = '',
     required this.latitude,
     required this.longitude,
     required this.images,
@@ -41,6 +43,7 @@ class ClubModel {
       id: json['id'].toString(), // Convert int to String
       name: json['name'] ?? '',
       address: json['address'] ?? '',
+      city: json['city'] ?? '',
       latitude: double.tryParse(json['latitude'].toString()) ?? 0.0,
       longitude: double.tryParse(json['longitude'].toString()) ?? 0.0,
       images: json['images'] != null ? List<String>.from(json['images']) : [],
