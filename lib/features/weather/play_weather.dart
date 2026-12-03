@@ -1,27 +1,29 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
+import '../../core/services/http_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
 
-/// Météo de jeu (repris de PadelUp Neo) : pour les terrains extérieurs, la pluie, le vent, la température, et un indice
-/// padel sur 100 pour chaque heure. Source : Open-Meteo (libre, sans clé).
+/// Météo de jeu (reprise de PadelUp Neo) : pour les terrains extérieurs, la pluie, le vent, la température, et un
+/// indice padel sur 100 pour chaque heure. Source : MET Norway (institut météorologique norvégien, CC BY 4.0), lue par
+/// le serveur PadelUp (`GET /weather/`), qui garde chaque prévision 3 h : les conditions de MET Norway interdisent
+/// aux apps mobiles de l'appeler directement.
 class WeatherHour {
   final DateTime time;
   final double temperature;
   final int rainChance;
   final double wind;
-  final int code;
+
+  /// Code de MET Norway : « clearsky_day », « lightrain », « fog »…
+  final String symbol;
 
   const WeatherHour({
     required this.time,
     required this.temperature,
     required this.rainChance,
     required this.wind,
-    required this.code,
+    this.symbol = '',
   });
 
   /// Indice de jeu en extérieur sur 100 : la pluie compte le plus, puis le vent au-delà de 20 km/h, le froid sous
@@ -36,51 +38,48 @@ class WeatherHour {
   }
 
   IconData get icon {
-    if (code == 0) return Icons.wb_sunny_outlined;
-    if (code == 1 || code == 2) return Icons.wb_cloudy_outlined;
-    if (code == 45 || code == 48) return Icons.foggy;
-    if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) return Icons.water_drop_outlined;
-    if ((code >= 71 && code <= 77) || code == 85 || code == 86) return Icons.ac_unit;
-    if (code >= 95 && code <= 99) return Icons.thunderstorm_outlined;
+    final s = symbol;
+    if (s.contains('thunder')) return Icons.thunderstorm_outlined;
+    if (s.contains('snow') || s.contains('sleet')) return Icons.ac_unit;
+    if (s.contains('rain') || s.contains('drizzle')) return Icons.water_drop_outlined;
+    if (s.startsWith('fog')) return Icons.foggy;
+    if (s.startsWith('clearsky')) return Icons.wb_sunny_outlined;
+    if (s.startsWith('fair') || s.startsWith('partlycloudy')) return Icons.wb_cloudy_outlined;
     return Icons.cloud_outlined;
   }
 }
 
 class PlayWeather {
+  static const endpoint = '/weather/';
+
   static Future<List<WeatherHour>> forecast(double latitude, double longitude) async {
-    final uri = Uri.https('api.open-meteo.com', '/v1/forecast', {
-      'latitude': latitude.toStringAsFixed(4),
-      'longitude': longitude.toStringAsFixed(4),
-      'hourly': 'temperature_2m,precipitation_probability,wind_speed_10m,weather_code',
-      'forecast_days': '3',
-      'timezone': 'UTC',
-    });
-    final r = await http.get(uri).timeout(const Duration(seconds: 15));
-    if (r.statusCode != 200) throw Exception('Open-Meteo : HTTP ${r.statusCode}');
-    return parse(r.body);
+    final r = await HttpService.get(
+      endpoint,
+      queryParams: {'lat': latitude.toStringAsFixed(4), 'lon': longitude.toStringAsFixed(4)},
+      requireAuth: false,
+    );
+    if (r['error'] != null) throw Exception(r['error']);
+    return parse(r);
   }
 
-  /// Réponse d'Open-Meteo (heures en UTC) : les heures à venir, à partir de l'heure en cours.
-  static List<WeatherHour> parse(String body, {DateTime? now}) {
-    final root = jsonDecode(body);
-    final hourly = root is Map ? root['hourly'] : null;
-    if (hourly is! Map) return const [];
-    final times = (hourly['time'] as List?) ?? const [];
-    List series(String key) => (hourly[key] as List?) ?? const [];
-    final temps = series('temperature_2m'), rain = series('precipitation_probability');
-    final wind = series('wind_speed_10m'), codes = series('weather_code');
-    double at(List a, int i, double fallback) => i < a.length && a[i] is num ? (a[i] as num).toDouble() : fallback;
+  /// Réponse du serveur : `{"source": {...}, "hours": [{"time": "…Z", "temperature", "wind" (km/h), "rain_chance",
+  /// "symbol"}]}`. Seules les heures à venir sont gardées, à partir de l'heure en cours.
+  static List<WeatherHour> parse(Map<String, dynamic> body, {DateTime? now}) {
+    final list = body['hours'];
+    if (list is! List) return const [];
+    double toD(Object? v) => v is num ? v.toDouble() : 0;
     final from = (now ?? DateTime.now()).toUtc().subtract(const Duration(hours: 1));
     final out = <WeatherHour>[];
-    for (var i = 0; i < times.length; i++) {
-      final t = DateTime.tryParse('${times[i]}Z');
-      if (t == null || !t.isAfter(from)) continue;
+    for (final h in list) {
+      if (h is! Map) continue;
+      final t = DateTime.tryParse('${h['time']}');
+      if (t == null || !t.toUtc().isAfter(from)) continue;
       out.add(WeatherHour(
         time: t.toLocal(),
-        temperature: at(temps, i, 0),
-        rainChance: at(rain, i, 0).round(),
-        wind: at(wind, i, 0),
-        code: at(codes, i, 3).round(),
+        temperature: toD(h['temperature']),
+        rainChance: toD(h['rain_chance']).round().clamp(0, 100),
+        wind: toD(h['wind']),
+        symbol: '${h['symbol'] ?? ''}',
       ));
     }
     return out;
@@ -182,7 +181,7 @@ class _PlayWeatherSectionState extends State<PlayWeatherSection> {
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    'Indice padel sur 100 (pluie, vent, température) · Open-Meteo',
+                    'Indice padel sur 100 (pluie, vent, température) · Données MET Norway',
                     style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary),
                   ),
                 ],

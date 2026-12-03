@@ -32,8 +32,8 @@ configure`). L'app de test reçoit les fichiers Firebase chiffrés depuis le dé
 | Connexion Playtomic / Anybuddy gardée (cookies et stockage posés par le site, dans le trousseau) | `booking/session_keeper.dart` |
 | Après le paiement : confirmation, rappels du match (la veille à 20 h et 2 h avant), partage des frais | `booking_flow_screen.dart` |
 | App de test seulement : rappel « nouveau build sur TestFlight ». La vraie app garde son rappel (`AppUpdateService`) | `lib/features/update/update_checker.dart` |
-| Créer un match dans un club OpenStreetMap : bouton « Créer un match ici » sur la fiche du club. Le club est d'abord ajouté au serveur (`POST /clubs/from-osm/`, qui relit le lieu chez OpenStreetMap et renvoie le club s'il existe déjà), puis l'écran de création de match s'ouvre avec ce club | `lib/features/zone/zone_match.dart`, `zone_club_screen.dart`, `create_match_screen.dart` (`initialClub`) |
-| Météo de jeu (reprise de PadelUp Neo) : sur chaque fiche club, les 12 prochaines heures avec un indice padel sur 100 (pluie, vent au-delà de 20 km/h, froid sous 10 °C, chaleur au-delà de 31 °C) et la meilleure fenêtre pour jouer dehors. Source : Open-Meteo, sans clé. Le bloc ne s'affiche pas sans réseau | `lib/features/weather/play_weather.dart`, `club_detail_screen.dart`, `zone_club_screen.dart` |
+| Créer un match dans un club OpenStreetMap : bouton « Créer un match ici » sur la fiche du club. Le club est d'abord ajouté au serveur (`POST /clubs/from-osm/`, qui relit le lieu chez OpenStreetMap et renvoie le club s'il existe déjà), puis l'écran de création de match s'ouvre avec ce club. Le bouton est masqué tant que le serveur n'a pas cette route | `lib/features/zone/zone_match.dart`, `zone_club_screen.dart`, `create_match_screen.dart` (`initialClub`) |
+| Météo de jeu (reprise de PadelUp Neo) : sur chaque fiche club, les 12 prochaines heures avec un indice padel sur 100 (pluie, vent au-delà de 20 km/h, froid sous 10 °C, chaleur au-delà de 31 °C) et la meilleure fenêtre pour jouer dehors. Source : MET Norway (gratuit, usage commercial permis, CC BY 4.0), lue par le serveur PadelUp (`GET /weather/`) qui garde chaque prévision 3 h : les conditions de MET Norway interdisent aux apps mobiles de l'appeler directement. Le bloc ne s'affiche pas si le serveur ne répond pas | `lib/features/weather/play_weather.dart`, `club_detail_screen.dart`, `zone_club_screen.dart` |
 | Ambiance de saison (reprise de PadelUp Neo) : feuilles en automne, neige à Noël et en hiver, confettis au Nouvel An, pétales au printemps, éclats de soleil l'été, derrière le contenu de l'accueil. Réglage « Ambiance de saison » dans le profil : selon la date, une saison au choix, ou aucune. N'intercepte aucun geste, s'arrête hors de l'onglet Accueil, et se calme avec « Réduire les animations » | `lib/features/season/seasons.dart`, `dashboard_screen.dart`, `profile_screen.dart` |
 
 ## Règles à garder
@@ -48,7 +48,7 @@ configure`). L'app de test reçoit les fichiers Firebase chiffrés depuis le dé
 
 ## iOS : points d'attention
 
-- La 1.0.7 est déjà en iOS 13 minimum et sur le cycle de vie UIScene. `AppDelegate` garde la clé Google Maps et
+- L'app est en iOS 15 minimum (la 1.0.7 était en iOS 13 ; Xcode 27 refuse moins de 15) et sur le cycle de vie UIScene. `AppDelegate` garde la clé Google Maps et
   l'enregistrement des extensions dans `didInitializeImplicitFlutterEngine`.
 - **Info.plist** ajoute `UIBackgroundModes = [fetch]` et `BGTaskSchedulerPermittedIdentifiers =
   [com.padelup.autobook.refresh]`.
@@ -86,14 +86,13 @@ Ce qui ne marche pas dans l'app de test, et c'est normal :
    affiche comme des notifications normales.
 2. **Conformité export :** l'app n'utilise que le chiffrement standard (HTTPS). `ITSAppUsesNonExemptEncryption = false`
    dans Info.plist évite la question à chaque envoi (l'app de test l'a déjà).
-3. **Serveur de production :** la route `POST /clubs/from-osm/` (création de match dans un club OpenStreetMap) existe
-   sur le serveur de test, pas encore en production. Elle doit y être déployée avec la migration des clubs OSM, sinon le
-   bouton « Créer un match ici » affiche une erreur.
-4. **Open-Meteo :** gratuit et sans clé pour un usage non commercial seulement. Pour l'app publiée, prendre l'offre
-   commerciale d'Open-Meteo (ou une autre source météo) et changer l'adresse dans `play_weather.dart`.
-5. **Xcode 27 :** il refuse les cibles sous iOS 15. L'app de test est compilée en iOS 15 minimum (changement fait par la
-   compilation, pas dans ce dépôt). La 1.0.7 reste en iOS 13 : il faudra passer à 15 pour publier avec Xcode 27.
-6. **Radar et remise à zéro des statistiques :** ils sont prévus pour une version suivante et ne font pas partie de cette
+3. **Serveur de production :** la création de match dans un club OpenStreetMap (`POST /clubs/from-osm/`) et la
+   météo (`GET /weather/`) sont sur le serveur de test. Pour la production, le changement est prêt sous forme de patch
+   pour le dépôt du backend, avec ses tests et sa migration : dépôt plie, `padelup/production/` (mode d'emploi dans le
+   README). Avant de déployer : faire accepter les conditions de MET Norway par un responsable de PadelUp, et régler
+   `MET_USER_AGENT` (nom de l'app et contact de l'équipe).
+4. **iOS 15 minimum :** fait dans ce dépôt (projet Xcode et Podfile), car Xcode 27 refuse les cibles plus anciennes.
+5. **Radar et remise à zéro des statistiques :** ils sont prévus pour une version suivante et ne font pas partie de cette
    branche.
 
 ## Tests
@@ -102,5 +101,5 @@ Ce qui ne marche pas dans l'app de test, et c'est normal :
 flutter test test/zone_clubs_test.dart test/overpass_test.dart test/booking_test.dart test/auto_rule_test.dart test/release_and_split_test.dart test/season_weather_test.dart
 ```
 
-Les 30 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
+Les 31 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
 n'a pas été modifié.

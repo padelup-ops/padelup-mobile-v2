@@ -29,6 +29,7 @@ class ZoneClubScreen extends StatefulWidget {
 class _ZoneClubScreenState extends State<ZoneClubScreen> {
   ZoneClub get club => widget.club;
   bool _creatingMatch = false;
+  late final Future<bool> _matchAvailable = ZoneMatch.available();
 
   @override
   Widget build(BuildContext context) {
@@ -190,6 +191,14 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
 
   /// Créer un match dans ce club : il est d'abord ajouté à PadelUp, puis l'écran de création s'ouvre avec ce club.
   Widget _buildCreateMatch() {
+    // Bouton masqué tant que le serveur n'a pas la route d'ajout des clubs OpenStreetMap.
+    return FutureBuilder<bool>(
+      future: _matchAvailable,
+      builder: (context, snap) => snap.data == true ? _createMatchButton() : const SizedBox.shrink(),
+    );
+  }
+
+  Widget _createMatchButton() {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
       child: CustomButton(
