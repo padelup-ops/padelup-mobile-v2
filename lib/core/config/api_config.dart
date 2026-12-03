@@ -9,7 +9,12 @@ class ApiConfig {
   // - Android Emulator: use 10.0.2.2
   // - iOS Simulator: use localhost or 127.0.0.1
   // - Physical device: use your computer's IP address
-  static const String baseUrl = 'https://api.padel-up.io/api/';
+  //
+  // Serveur : la production par défaut. L'app de test (« PadelUp Test ») passe une autre adresse à la compilation :
+  // flutter build ipa --dart-define=PADELUP_API=https://padelup-test-test.up.railway.app/api/ --dart-define=PADELUP_ENV=test
+  static const String baseUrl = String.fromEnvironment('PADELUP_API', defaultValue: 'https://api.padel-up.io/api/');
+  static const String environment = String.fromEnvironment('PADELUP_ENV', defaultValue: 'production');
+  static bool get isTest => environment == 'test';
   // static const String baseUrl = 'http://localhost:8000/api/';
   // static const String baseUrl = 'https://web-production-14c0d.up.railway.app/api';
   // static const String baseUrl = 'https://web-production-c29e88.up.railway.app/api/';

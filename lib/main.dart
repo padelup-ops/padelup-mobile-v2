@@ -15,6 +15,8 @@ import 'services/fcm_service.dart';
 import 'services/analytics_service.dart';
 import 'services/deep_link_service.dart';
 import 'features/splash/splash_screen.dart';
+import 'features/autobook/auto_engine.dart';
+import 'features/update/update_checker.dart';
 
 /// Boot straight into a foldable preview:
 ///   flutter run --dart-define=FOLD_PREVIEW=true
@@ -74,6 +76,11 @@ void main() async {
   // Initialize date formatting for French locale
   await initializeDateFormatting('fr_FR', null);
 
+  // Réservation auto : règles, surveillance des créneaux et notifications (créneau libre, rappels de match).
+  AutoBookingEngine.instance.start();
+  // App de test : nouveau build sur TestFlight ? (la vraie app garde son rappel, AppUpdateService)
+  UpdateChecker.instance.start();
+
   // Set system UI overlay style
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
@@ -87,6 +94,15 @@ void main() async {
   runApp(const PadelUpApp());
 }
 
+/// Point d'entrée du moteur sans écran (iPhone) : iOS a lancé l'app en arrière-plan pour la réservation auto.
+/// Lecture des créneaux des règles et notifications, sans interface (voir ios/Runner/AppDelegate.swift).
+@pragma('vm:entry-point')
+Future<void> autobookBackgroundMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await initializeDateFormatting('fr_FR', null);
+  await AutoBookingEngine.instance.startInBackground();
+}
+
 class PadelUpApp extends StatelessWidget {
   const PadelUpApp({super.key});
 
@@ -98,6 +114,8 @@ class PadelUpApp extends StatelessWidget {
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.light,
+      // Réservation auto : ouvrir la réservation depuis une notification.
+      navigatorKey: AutoBookingEngine.instance.navigatorKey,
       home: const SplashScreen(),
       navigatorObservers: [
         AnalyticsService.observer,

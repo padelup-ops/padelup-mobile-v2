@@ -50,6 +50,8 @@ class _CustomMapState extends State<CustomMap> {
   double _currentZoom = 13.0;
   BitmapDescriptor? _clubMarkerIcon;
   BitmapDescriptor? _singleMarkerIcon;
+  /// Clubs de la zone (OpenStreetMap, non partenaires) : même pastille, en blanc.
+  BitmapDescriptor? _zoneMarkerIcon;
 
   @override
   void initState() {
@@ -71,8 +73,16 @@ class _CustomMapState extends State<CustomMap> {
         iconData: Icons.location_on,
         color: AppColors.primaryBlue,
       );
+      final zoneIcon = await _buildMarkerBitmap(
+        iconData: Icons.sports_tennis,
+        color: Colors.white,
+        iconColor: AppColors.primaryBlue,
+        ringColor: AppColors.primaryBlue,
+        radius: 18,
+      );
       if (mounted) {
         setState(() {
+          _zoneMarkerIcon = zoneIcon;
           _clubMarkerIcon = clubIcon;
           _singleMarkerIcon = singleIcon;
         });
@@ -85,6 +95,9 @@ class _CustomMapState extends State<CustomMap> {
   static Future<BitmapDescriptor> _buildMarkerBitmap({
     required IconData iconData,
     required Color color,
+    Color iconColor = Colors.white,
+    Color ringColor = Colors.white,
+    double radius = 22,
   }) async {
     const size = 56.0;
     final recorder = ui.PictureRecorder();
@@ -94,30 +107,30 @@ class _CustomMapState extends State<CustomMap> {
     final shadowPaint = Paint()
       ..color = Colors.black.withValues(alpha: 0.25)
       ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
-    canvas.drawCircle(const Offset(size / 2, size / 2 + 2), 22, shadowPaint);
+    canvas.drawCircle(Offset(size / 2, size / 2 + 2), radius, shadowPaint);
 
     // Circle background
     final bgPaint = Paint()
       ..color = color
       ..style = PaintingStyle.fill;
-    canvas.drawCircle(const Offset(size / 2, size / 2), 22, bgPaint);
+    canvas.drawCircle(const Offset(size / 2, size / 2), radius, bgPaint);
 
     // Outer white ring
     final borderPaint = Paint()
-      ..color = Colors.white
+      ..color = ringColor
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3;
-    canvas.drawCircle(const Offset(size / 2, size / 2), 22, borderPaint);
+    canvas.drawCircle(const Offset(size / 2, size / 2), radius, borderPaint);
 
     // Inner icon
     final textPainter = TextPainter(textDirection: TextDirection.ltr);
     textPainter.text = TextSpan(
       text: String.fromCharCode(iconData.codePoint),
       style: TextStyle(
-        fontSize: 24,
+        fontSize: radius * 24 / 22,
         fontFamily: iconData.fontFamily,
         package: iconData.fontPackage,
-        color: Colors.white,
+        color: iconColor,
       ),
     );
     textPainter.layout();
@@ -192,7 +205,7 @@ class _CustomMapState extends State<CustomMap> {
           Marker(
             markerId: MarkerId(club.id),
             position: LatLng(club.latitude, club.longitude),
-            icon: icon,
+            icon: club.id.startsWith('osm:') ? (_zoneMarkerIcon ?? icon) : icon,
             infoWindow: InfoWindow(
               title: club.name,
               snippet: club.address,

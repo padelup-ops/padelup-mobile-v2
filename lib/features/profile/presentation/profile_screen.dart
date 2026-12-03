@@ -22,6 +22,9 @@ import '../../../services/match_service.dart';
 import '../../../shared/models/match_model.dart';
 import '../../../shared/widgets/quick_stats_card.dart';
 import '../../../shared/utils/responsive.dart';
+import '../../../core/config/api_config.dart';
+import '../../autobook/auto_screens.dart';
+import '../../update/update_checker.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -605,6 +608,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
             );
           },
         ),
+        _buildMenuItem(
+          icon: Icons.bolt_outlined,
+          title: 'Réservation auto',
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const AutoBookingScreen(),
+              ),
+            );
+          },
+        ),
         // _buildMenuItem(
         //   icon: Icons.notifications_outlined,
         //   title: 'Notifications',
@@ -634,6 +649,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             );
           },
         ),
+        // App de test seulement : nouveau build sur TestFlight ?
+        if (ApiConfig.isTest)
+          _buildMenuItem(
+            icon: Icons.system_update,
+            title: 'Vérifier les mises à jour',
+            onTap: () => checkForUpdateManually(context),
+          ),
       ],
     );
   }

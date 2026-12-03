@@ -38,6 +38,8 @@ import '../../../services/deep_link_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../matches/widgets/shared_match_invite_sheet.dart';
 import 'widgets/dashboard_activities_section.dart';
+import '../../autobook/auto_screens.dart';
+import '../../update/update_checker.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -517,8 +519,12 @@ class _DashboardScreenState extends State<DashboardScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildHeader(),
+            // App de test : un nouveau build est sur TestFlight.
+            const UpdateBanner(),
             _buildQuickStats(),
             const SizedBox(height: 8),
+            // Réservation auto : prochaine ouverture surveillée, créneau trouvé, prochain match réservé.
+            const AutoBookingHomeCard(),
             _buildActivitiesSection(),
             _buildNearbyClubs(),
             if (_locationPermissionDenied)

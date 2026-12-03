@@ -15,6 +15,8 @@ import '../../../services/saved_clubs_service.dart';
 import '../../../services/location_service.dart';
 import '../../../shared/utils/fuzzy_search_utils.dart';
 import '../../clubs/presentation/club_detail_screen.dart';
+import '../../zone/zone_clubs.dart';
+import '../../zone/zone_club_screen.dart';
 
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({super.key});
@@ -92,9 +94,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
         pageSize: 40,
       );
 
+      final zone = await _zoneClubsAround(center, clubs, maxDistanceKm);
+
       if (mounted) {
         setState(() {
-          for (final club in clubs) {
+          for (final club in [...clubs, ...zone]) {
             _loadedClubsMap[club.id] = club;
           }
           _lastFetchedCenter = center;
@@ -108,6 +112,35 @@ class _ExploreScreenState extends State<ExploreScreen> {
         });
       }
     }
+  }
+
+  /// Clubs de padel de la zone (OpenStreetMap, embarqués dans l'app) autour du centre, sans doublon avec les clubs du
+  /// serveur (moins de 200 m).
+  Future<List<ClubModel>> _zoneClubsAround(LatLng center, List<ClubModel> serverClubs, double maxDistanceKm) async {
+    try {
+      await ZoneClubService.instance.load();
+      final known = [...serverClubs, ..._loadedClubsMap.values.where((c) => !ZoneClub.isZoneId(c.id))];
+      return ZoneClubService.instance
+          .near(center.latitude, center.longitude, radiusKm: maxDistanceKm.clamp(10, 150).toDouble(), limit: 300)
+          .where((z) => !known.any((c) => ZoneClubService.duplicates(z.$1, c)))
+          .map((z) => z.$1.toClubModel(distanceKm: z.$2))
+          .toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Fiche du club : celle de l'app pour un club du serveur, la fiche « zone » (créneaux, réservation) pour un club
+  /// OpenStreetMap.
+  void _openClub(ClubModel club) {
+    final zone = ZoneClub.isZoneId(club.id) ? ZoneClubService.instance.byId(club.id) : null;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => zone != null
+            ? ZoneClubScreen(club: zone, distanceKm: club.distance > 0 ? club.distance : null)
+            : ClubDetailScreen(club: club),
+      ),
+    );
   }
 
   void _onCameraChanged(LatLng center, double zoom, LatLngBounds? bounds) {
@@ -159,11 +192,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
         return clubs.where((club) => club.isPartner).toList();
       case 'indoor':
         return clubs
-            .where((club) => club.courts.any((court) => court.isIndoor))
+            .where((club) => club.courts.any((court) => court.isIndoor) || club.amenities.contains('Intérieur'))
             .toList();
       case 'outdoor':
         return clubs
-            .where((club) => club.courts.any((court) => !court.isIndoor))
+            .where((club) => club.courts.any((court) => !court.isIndoor) || club.amenities.contains('Extérieur'))
             .toList();
       case 'available':
         return clubs
@@ -617,13 +650,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         text: 'Voir le Club',
                         type: ButtonType.secondary,
                         height: 44,
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) => ClubDetailScreen(club: club),
-                            ),
-                          );
-                        },
+                        onPressed: () => _openClub(club),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -633,6 +660,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         type: ButtonType.primary,
                         height: 44,
                         onPressed: () async {
+                          if (ZoneClub.isZoneId(club.id)) {
+                            _openClub(club);
+                            return;
+                          }
                           if (club.contact.reservationLink != null &&
                               club.contact.reservationLink!.isNotEmpty) {
                             final url = Uri.parse(club.contact.reservationLink!);
@@ -642,11 +673,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                             }
                           }
                           if (!context.mounted) return;
-                          Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (context) => ClubDetailScreen(club: club),
-                            ),
-                          );
+                          _openClub(club);
                         },
                       ),
                     ),
