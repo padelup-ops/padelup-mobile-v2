@@ -30,16 +30,26 @@ class AnybuddyApi {
   }
 
   /// Le slug Anybuddy d'un club de la carte : tous ses mots distinctifs dans le slug, la ville aide.
-  static Future<String?> match(ZoneClub club) async => matchIn(await slugs(), club.name, club.city);
+  static Future<String?> match(ZoneClub club) async => matchIndexed(await index(), club.name, club.city);
 
-  static String? matchIn(List<String> slugs, String name, String city) {
+  static String? matchIn(List<String> slugs, String name, String city) => matchIndexed(SlugIndex(slugs), name, city);
+
+  static SlugIndex? _index;
+
+  /// Index des slugs (pour relier d'un coup tous les clubs d'une carte).
+  static Future<SlugIndex> index() async => _index ??= SlugIndex(await slugs());
+
+  static String? matchIndexed(SlugIndex index, String name, String city) {
     final n = ClubNames.tokens(name).where((w) => !ClubNames.generic.contains(w)).toSet();
-    if (n.isEmpty || slugs.isEmpty) return null;
+    if (n.isEmpty || index.slugs.isEmpty) return null;
     final c = ClubNames.tokens(city).where((w) => !ClubNames.generic.contains(w)).toSet();
     String? best;
     var bestScore = 0;
-    for (final slug in slugs) {
-      final parts = slug.split('-').toSet();
+    // Seuls les slugs qui partagent un mot du nom peuvent convenir (il en faut au moins un en commun).
+    final candidates = <int>{for (final w in n) ...?index.byWord[w]}.toList()..sort();
+    for (final i in candidates) {
+      final slug = index.slugs[i];
+      final parts = index.parts[i];
       final common = n.intersection(parts);
       if (!(common.length == n.length || common.length >= 2)) continue;
       var score = common.length * 3 + c.intersection(parts).length * 2;
@@ -160,4 +170,19 @@ class AnybuddyApi {
 
   static String _dayKey(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+}
+
+/// Les slugs Anybuddy découpés en mots, et les slugs de chaque mot.
+class SlugIndex {
+  final List<String> slugs;
+  final List<Set<String>> parts;
+  final Map<String, List<int>> byWord = {};
+
+  SlugIndex(this.slugs) : parts = [for (final s in slugs) s.split('-').toSet()] {
+    for (var i = 0; i < parts.length; i++) {
+      for (final w in parts[i]) {
+        (byWord[w] ??= []).add(i);
+      }
+    }
+  }
 }

@@ -13,6 +13,7 @@ import '../booking/booking_flow_screen.dart';
 import '../booking/booking_models.dart';
 import '../booking/playtomic_api.dart';
 import '../booking/session_keeper.dart';
+import 'assisted_booking_screen.dart';
 import 'auto_rule.dart';
 import 'background.dart';
 
@@ -124,7 +125,7 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
 
   /// L'app est à l'écran (pas réveillée en arrière-plan par iOS).
   bool get _foreground => WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-  bool get _hasActiveRules => rules.any((r) => r.active && !r.isExhausted);
+  bool get _hasActiveRules => rules.any((r) => r.active && !r.isExhausted && !r.assisted);
 
   /// Une page de réservation est à l'écran : ni nouvelle page, ni notification pendant ce temps.
   int _bookingScreens = 0;
@@ -277,18 +278,26 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _runAll(bool force) async {
     for (final r in List.of(rules)) {
-      if (!r.active || r.isExhausted || r.isPaused) continue;
+      if (!r.active || r.isExhausted || r.isPaused || r.assisted) continue;
       final gap = r.provider == BookingProvider.anybuddy ? 300 : 60;
       if (!force && r.lastCheck != null && DateTime.now().difference(r.lastCheck!).inSeconds < gap) continue;
       await run(r);
     }
   }
 
-  Future<List<BookingSlot>> _read(AutoRule r, DateTime day, {bool fresh = false}) => r.provider == BookingProvider.playtomic
+  Future<List<BookingSlot>> _read(AutoRule r, DateTime day, {bool fresh = false}) => r.provider! == BookingProvider.playtomic
       ? PlaytomicApi.slots(r.clubKey, day)
       : AnybuddyApi.slots(r.clubKey, day, fresh: fresh);
 
   Future<void> run(AutoRule r, {bool force = false}) async {
+    if (r.assisted) {
+      // Réservation assistée : rien à lire, seulement des rappels (voir _rescheduleAlarms).
+      final next = r.active && !r.isExhausted ? r.upcomingReleases(limit: 1) : const [];
+      r.lastStatus = next.isEmpty
+          ? 'Aucun rappel prévu.'
+          : 'Prochain rappel : ${DateFormat("EEE d MMM 'à' HH:mm", 'fr_FR').format(next.first.release)}.';
+      return;
+    }
     if (!r.active || r.isExhausted || (r.isPaused && !force)) return;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -396,8 +405,11 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   /// Deux rappels : la veille à 20:00 et 2 h avant (30 min si le match est proche).
-  Future<List<DateTime>> _scheduleReminders(BookingTarget t) async {
-    final start = t.slot.start.toLocal();
+  Future<List<DateTime>> _scheduleReminders(BookingTarget t) => _remind(t.clubName, t.slot.start, t.time);
+
+  Future<List<DateTime>> _remind(String clubName, DateTime when, String time) async {
+    final start = when.toLocal();
+    final t = (clubName: clubName, time: time, start: when);
     final out = <(String, DateTime, String, String)>[];
     final eve = DateTime(start.year, start.month, start.day - 1, 20);
     if (eve.isAfter(DateTime.now()) && start.difference(eve).inHours >= 6) {
@@ -411,7 +423,7 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
     }
     for (final (kind, at, title, body) in out) {
       await _notifs.zonedSchedule(
-        id: (t.slot.start.millisecondsSinceEpoch ~/ 1000 + kind.hashCode) & 0x7fffffff,
+        id: (t.start.millisecondsSinceEpoch ~/ 1000 + kind.hashCode) & 0x7fffffff,
         scheduledDate: tz.TZDateTime.from(at.toUtc(), tz.UTC),
         notificationDetails: _details,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
@@ -422,13 +434,47 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
     return out.map((e) => e.$2).toList();
   }
 
+  // ── Réservation assistée ───────────────────────────────────────────────────
+
+  static String _assistedActions(AutoRule r) {
+    final parts = [
+      if (r.contactUrl.isNotEmpty) 'site du club',
+      if (r.contactPhone.isNotEmpty) 'appel',
+      if (r.contactPhone.isNotEmpty || r.contactEmail.isNotEmpty) 'message déjà rédigé',
+    ];
+    if (parts.isEmpty) return 'message déjà rédigé';
+    return parts.length == 1 ? parts.first : '${parts.sublist(0, parts.length - 1).join(', ')} ou ${parts.last}';
+  }
+
+  /// L'écran « À toi de réserver » pour ce jour (depuis une notification ou la liste des règles).
+  void openAssisted(AutoRule rule, DateTime day) {
+    navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => AssistedBookingScreen(rule: rule, day: day)));
+  }
+
+  /// Le joueur a réservé lui-même auprès du club : la partie est notée, la règle compte une réservation, les
+  /// rappels sont posés.
+  Future<List<DateTime>> assistedBooked(AutoRule rule, DateTime start, int duration) async {
+    if (!booked.any((b) => b.start == start && b.clubName == rule.clubName)) {
+      booked.add(BookedMatch(clubName: rule.clubName, start: start, duration: duration, price: '', provider: 'Club', players: 4));
+    }
+    final day = AutoRule.dayKey(start);
+    if (!rule.bookedDays.contains(day)) {
+      rule.bookedDays.add(day);
+      rule.bookingsMade++;
+    }
+    if (rule.isExhausted) rule.active = false;
+    rule.lastStatus = 'Réservé : ${DateFormat("EEE d MMM 'à' HH:mm", 'fr_FR').format(start)}';
+    await _save();
+    return _remind(rule.clubName, start, DateFormat('HH:mm').format(start));
+  }
+
   // ── Ouverture des réservations (J-x à hh:mm) ───────────────────────────────
 
   /// Prochaine ouverture toutes règles confondues.
   ({AutoRule rule, DateTime release, DateTime day})? get nextRelease {
     ({AutoRule rule, DateTime release, DateTime day})? best;
     for (final r in rules) {
-      if (!r.active || r.isExhausted || !r.hasRelease) continue;
+      if (!r.active || r.isExhausted || !r.hasRelease || r.assisted) continue;
       final next = r.upcomingReleases(limit: 1);
       if (next.isEmpty) continue;
       if (best == null || next.first.release.isBefore(best.release)) {
@@ -538,18 +584,22 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
       }
       final ids = <String>[];
       for (final (rule, release, day) in releases.take(48)) {
-        final fire = release.subtract(const Duration(minutes: 1));
+        // Réservation assistée : à l'heure dite (rien à préparer) ; sinon une minute avant l'ouverture.
+        final fire = rule.assisted ? release : release.subtract(const Duration(minutes: 1));
         if (!fire.isAfter(DateTime.now())) continue;
         final id = (rule.id.hashCode ^ (release.millisecondsSinceEpoch ~/ 60000)) & 0x7fffffff;
+        final dayLabel = DateFormat('EEEE d MMM', 'fr_FR').format(day);
         await _notifs.zonedSchedule(
           id: id,
           scheduledDate: tz.TZDateTime.from(fire.toUtc(), tz.UTC),
           notificationDetails: _alarmDetails,
           androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-          title: 'Ouverture dans 1 minute · ${rule.clubName}',
-          body: 'Les créneaux du ${DateFormat('EEEE d MMM', 'fr_FR').format(day)} ouvrent à '
-              '${DateFormat('HH:mm').format(release)}. Ouvre PadelUp : je suis prêt.',
-          payload: 'release',
+          title: rule.assisted ? 'À toi de réserver · ${rule.clubName}' : 'Ouverture dans 1 minute · ${rule.clubName}',
+          body: rule.assisted
+              ? 'Pour $dayLabel, ${AutoRule.hhmm(rule.timeFrom)}–${AutoRule.hhmm(rule.timeTo)}. '
+                  'Touche pour réserver : ${_assistedActions(rule)}.'
+              : 'Les créneaux du $dayLabel ouvrent à ${DateFormat('HH:mm').format(release)}. Ouvre PadelUp : je suis prêt.',
+          payload: rule.assisted ? jsonEncode({'assist': rule.id, 'day': AutoRule.dayKey(day)}) : 'release',
         );
         ids.add('$id');
       }
@@ -600,6 +650,12 @@ class AutoBookingEngine extends ChangeNotifier with WidgetsBindingObserver {
     if (payload == null || payload.isEmpty) return;
     try {
       final o = jsonDecode(payload) as Map;
+      if (o['assist'] != null) {
+        final rule = rules.where((r) => r.id == o['assist'].toString()).firstOrNull;
+        final day = DateTime.tryParse((o['day'] ?? '').toString());
+        if (rule != null && day != null) openAssisted(rule, day);
+        return;
+      }
       final provider = BookingProvider.values.firstWhere((p) => p.name == o['provider']);
       final slot = BookingSlot(
         provider: provider,

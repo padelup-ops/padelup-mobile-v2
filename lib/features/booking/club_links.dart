@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../zone/google_places.dart';
 import '../zone/zone_clubs.dart';
 import 'anybuddy_api.dart';
+import 'booking_info.dart';
 import 'booking_models.dart';
 import 'playtomic_api.dart';
 
@@ -65,6 +66,12 @@ class ClubLinks {
     await prefs.setString(_missKey, jsonEncode(_miss));
   }
 
+  /// Tous les liens retrouvés sur ce téléphone (club → lien).
+  Future<Map<String, ClubLink>> known() async {
+    await _load();
+    return Map.unmodifiable(_links!);
+  }
+
   Future<ClubLink?> get(String clubId) async {
     await _load();
     return _links![clubId];
@@ -86,8 +93,8 @@ class ClubLinks {
   }
 
   /// Le lien d'un club : déjà connu ; sinon le site du club quand il mène à sa page Playtomic ou Anybuddy (site
-  /// d'OpenStreetMap, ou de Google Maps si la fiche Google du club vient d'être lue) ; sinon Anybuddy (liste
-  /// publique), sinon une recherche sur Playtomic. Un club introuvable n'est recherché à nouveau qu'après une semaine.
+  /// d'OpenStreetMap, ou de Google Maps si la fiche Google du club vient d'être lue) ; sinon le lien donné par les
+  /// joueurs ; sinon Anybuddy (liste publique), sinon une recherche sur Playtomic. Un club introuvable n'est recherché à nouveau qu'après une semaine.
   Future<ClubLink?> resolve(ZoneClub club) async {
     await _load();
     final known = _links![club.id];
@@ -100,6 +107,17 @@ class ClubLinks {
     if (fromSite != null && !(_rejected[club.id] ?? const []).contains(fromSite.key)) {
       await set(club.id, fromSite);
       return fromSite;
+    }
+    // Lien donné par un joueur (« Comment réserver ici ? »), le plus confirmé d'abord.
+    final shared = await BookingInfoService.forClub(club.osmId);
+    final fromPlayers = shared
+        ?.map((a) => a.link)
+        .whereType<ClubLink>()
+        .where((l) => !(_rejected[club.id] ?? const []).contains(l.key))
+        .firstOrNull;
+    if (fromPlayers != null) {
+      await set(club.id, fromPlayers);
+      return fromPlayers;
     }
     final last = _miss[club.id];
     if (last != null && DateTime.now().millisecondsSinceEpoch - last < const Duration(days: 7).inMilliseconds) return null;

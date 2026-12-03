@@ -6,11 +6,13 @@ import '../../core/theme/app_text_styles.dart';
 import '../zone/zone_clubs.dart';
 import '../autobook/auto_screens.dart';
 import 'booking_flow_screen.dart';
+import 'booking_info_section.dart';
 import 'booking_models.dart';
 import 'club_links.dart';
 
 /// « Créneaux libres » sur la fiche d'un club de la zone : le club est retrouvé sur Anybuddy ou Playtomic, puis
-/// ses créneaux sont lus en direct pour le jour choisi. Toucher une heure ouvre la réservation.
+/// ses créneaux sont lus en direct pour le jour choisi. Toucher une heure ouvre la réservation. Sinon : « Comment
+/// réserver ici ? » et la réservation assistée (voir booking_info_section.dart).
 class ZoneSlotsSection extends StatefulWidget {
   final ZoneClub club;
   const ZoneSlotsSection({super.key, required this.club});
@@ -117,8 +119,18 @@ class _ZoneSlotsSectionState extends State<ZoneSlotsSection> {
     }
     if (_link == null) {
       return [
-        _line(Icons.info_outline,
-            _error ?? 'Ce club n\'a pas été trouvé sur Anybuddy ni sur Playtomic : réserve directement auprès du club.'),
+        if (_error != null) ...[_line(Icons.info_outline, _error!), const SizedBox(height: 8)],
+        // « Comment réserver ici ? » : ce qu'en disent les joueurs, et la réservation assistée.
+        BookingHowBlock(
+          club: widget.club,
+          onLinked: () {
+            setState(() {
+              _resolving = true;
+              _error = null;
+            });
+            _resolve();
+          },
+        ),
       ];
     }
     final durations = (_slots.map((s) => s.duration).where((d) => d > 0).toSet().toList()..sort());

@@ -16,6 +16,8 @@ import '../../../services/saved_clubs_service.dart';
 import '../../../services/location_service.dart';
 import '../../../shared/utils/fuzzy_search_utils.dart';
 import '../../clubs/presentation/club_detail_screen.dart';
+import '../../booking/booking_models.dart';
+import '../../booking/club_platforms.dart';
 import '../../zone/google_places.dart';
 import '../../zone/nearby_clubs.dart';
 import '../../zone/zone_clubs.dart';
@@ -48,6 +50,32 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   /// Position du joueur (distances et tri de la recherche de clubs).
   LatLng2? _myPosition;
+
+  /// Plateforme de réservation de chaque club chargé (onglets Playtomic et Anybuddy) ; null : ni l'une ni l'autre.
+  final Map<String, BookingProvider?> _platforms = {};
+  bool _platformsBusy = false;
+
+  static BookingProvider? _platformFilter(String key) =>
+      BookingProvider.values.where((p) => p.name == key).firstOrNull;
+
+  /// Relie les clubs chargés qui ne le sont pas encore (sans appel à Playtomic ni à Anybuddy).
+  void _ensurePlatforms() {
+    if (_platformsBusy || !mounted) return;
+    final missing = _allClubsList.where((c) => !_platforms.containsKey(c.id)).toList();
+    if (missing.isEmpty) return;
+    _platformsBusy = true;
+    ClubPlatforms.forClubs(missing).then((found) {
+      if (!mounted) return;
+      setState(() {
+        for (final c in missing) {
+          _platforms[c.id] = found[c.id];
+        }
+        _platformsBusy = false;
+      });
+    }, onError: (_) {
+      _platformsBusy = false;
+    });
+  }
 
   // Debounce timer for camera movements
   Timer? _cameraDebounceTimer;
@@ -270,6 +298,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   List<ClubModel> get _filteredClubs {
     final clubs = _allClubsList;
+    final platform = _platformFilter(_currentFilter);
+    if (platform != null) return clubs.where((club) => _platforms[club.id] == platform).toList();
     switch (_currentFilter) {
       case 'partner':
         return clubs.where((club) => club.isPartner).toList();
@@ -293,6 +323,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final platform = _platformFilter(_currentFilter);
+    if (platform != null && !_platformsBusy && _allClubsList.any((c) => !_platforms.containsKey(c.id))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _ensurePlatforms());
+    }
     final filteredClubs = _filteredClubs;
     // Height covered at the bottom: the dashboard's floating nav bar (reported
     // as bottom padding via extendBody), or the system safe area when this
@@ -357,6 +391,31 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   right: 12,
                   child: _buildFilterChips(),
                 ),
+
+                // Onglets Playtomic / Anybuddy : d'où vient la liste.
+                if (platform != null)
+                  Positioned(
+                    top: 56,
+                    left: 12,
+                    right: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface.withValues(alpha: 0.95),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Text(
+                        _platformsBusy
+                            ? 'Je cherche les clubs ${platform.label} de la carte…'
+                            : platform == BookingProvider.playtomic
+                                ? 'Clubs reliés à Playtomic : par leur site, les fiches déjà ouvertes et les joueurs. '
+                                    'Liste incomplète : un club s\'ajoute dès qu\'il est relié.'
+                                : 'Clubs de la liste publique Anybuddy, et ceux reliés par leur site ou les joueurs.',
+                        style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
+                      ),
+                    ),
+                  ),
 
                 // "Search this area" floating pill button
                 if (_showSearchThisAreaButton)
@@ -512,6 +571,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget _buildFilterChips() {
     final filters = [
       {'key': 'all', 'label': 'Tous les clubs', 'icon': Icons.sports_tennis},
+      {'key': 'playtomic', 'label': 'Playtomic', 'icon': Icons.event_available},
+      {'key': 'anybuddy', 'label': 'Anybuddy', 'icon': Icons.event_available},
       {'key': 'partner', 'label': 'Partenaires', 'icon': Icons.verified},
       {'key': 'indoor', 'label': 'Intérieur', 'icon': Icons.home},
       {'key': 'outdoor', 'label': 'Extérieur', 'icon': Icons.wb_sunny},
@@ -822,7 +883,7 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
   int _currentPage = 1;
   bool _hasMore = false;
   int _totalCount = 0;
-  String _selectedFilter = 'all'; // 'all', 'favorites', 'partners', 'top_rated'
+  String _selectedFilter = 'all'; // 'all', 'playtomic', 'anybuddy', 'favorites', 'partners', 'top_rated'
 
   /// Recherche à laquelle correspond [_clubs] (pendant la frappe, les clubs affichés sont filtrés sur place).
   String? _loadedQuery;
@@ -885,15 +946,21 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
     try {
       // Les clubs du serveur et, pour « Tous », les clubs de padel de la zone (OpenStreetMap, recensement, Sirene),
       // triés par distance. Une ville ou un code postal (« Lille », « 59000 ») donne tous les clubs autour de ce lieu.
+      final platform = BookingProvider.values.where((p) => p.name == filter).firstOrNull;
       var all = await NearbyClubs.list(
         search: search,
         me: widget.me,
         isPartner: filter == 'partners' ? true : null,
         minRating: filter == 'top_rated' ? 4.0 : null,
-        withZone: filter == 'all',
+        withZone: filter == 'all' || platform != null,
         withGoogle: true,
       );
-      if (all.isEmpty && search.isEmpty && filter == 'all') all = widget.allClubs;
+      if (all.isEmpty && search.isEmpty && (filter == 'all' || platform != null)) all = widget.allClubs;
+      if (platform != null) {
+        // Onglets Playtomic / Anybuddy : les clubs reliés à la plateforme (voir ClubPlatforms).
+        final found = await ClubPlatforms.forClubs(all);
+        all = all.where((c) => found[c.id] == platform).toList();
+      }
       if (stale()) return; // une recherche plus récente est en cours
       setState(() {
         _clubs = all;
@@ -1117,6 +1184,10 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
                   children: [
                     _buildFilterChip('all', 'Tous', Icons.grid_view),
+                    const SizedBox(width: 8),
+                    _buildFilterChip('playtomic', 'Playtomic', Icons.event_available),
+                    const SizedBox(width: 8),
+                    _buildFilterChip('anybuddy', 'Anybuddy', Icons.event_available),
                     const SizedBox(width: 8),
                     _buildFilterChip('favorites', 'Favoris', Icons.favorite, count: _savedClubs.length),
                     const SizedBox(width: 8),

@@ -23,13 +23,22 @@ extension PlayMomentInfo on PlayMoment {
 }
 
 /// Une règle de réservation auto : « ce club, ces jours, ce moment, cette durée ».
+///
+/// Réservation assistée ([assisted], club sans Playtomic ni Anybuddy) : personne ne peut lire les créneaux ; l'app
+/// prévient au moment choisi (ouverture des réservations du club, ou quelques jours avant) et prépare l'action :
+/// site de réservation, appel, ou message déjà rédigé (SMS, WhatsApp, e-mail). Le joueur réserve lui-même.
 class AutoRule {
   final String id;
   final String clubId; // club de la carte (osm:…)
   final String clubName;
-  final BookingProvider provider;
+  final BookingProvider? provider; // null : réservation assistée
   final String clubKey; // Playtomic : identifiant du club ; Anybuddy : slug
   final String pageSlug;
+
+  /// Réservation assistée : comment joindre le club (site de réservation, téléphone, e-mail).
+  String contactUrl;
+  String contactPhone;
+  String contactEmail;
 
   Set<int> weekdays; // 1 = lundi … 7 = dimanche (DateTime.weekday)
   int timeFrom; // minutes depuis minuit
@@ -60,6 +69,9 @@ class AutoRule {
     required this.provider,
     required this.clubKey,
     required this.pageSlug,
+    this.contactUrl = '',
+    this.contactPhone = '',
+    this.contactEmail = '',
     Set<int>? weekdays,
     this.timeFrom = 18 * 60,
     this.timeTo = 21 * 60 + 30,
@@ -83,6 +95,7 @@ class AutoRule {
         bookedDays = bookedDays ?? [],
         notifiedSlots = notifiedSlots ?? [];
 
+  bool get assisted => provider == null;
   bool get isExhausted => maxBookings > 0 && bookingsMade >= maxBookings;
   bool get isPaused => pausedUntil != null && pausedUntil!.isAfter(DateTime.now());
   bool get hasRelease => releaseDays != null && releaseMinutes != null;
@@ -135,9 +148,12 @@ class AutoRule {
         'id': id,
         'clubId': clubId,
         'clubName': clubName,
-        'provider': provider.name,
+        'provider': provider?.name,
         'clubKey': clubKey,
         'pageSlug': pageSlug,
+        'contactUrl': contactUrl,
+        'contactPhone': contactPhone,
+        'contactEmail': contactEmail,
         'weekdays': weekdays.toList(),
         'timeFrom': timeFrom,
         'timeTo': timeTo,
@@ -161,7 +177,7 @@ class AutoRule {
   static AutoRule? fromJson(dynamic o) {
     if (o is! Map) return null;
     final provider = BookingProvider.values.where((p) => p.name == o['provider']).firstOrNull;
-    if (provider == null) return null;
+    if (provider == null && o['provider'] != null) return null;
     List<int> ints(dynamic v) => (v as List? ?? const []).map((e) => (e as num).toInt()).toList();
     List<String> strs(dynamic v) => (v as List? ?? const []).map((e) => e.toString()).toList();
     return AutoRule(
@@ -171,6 +187,9 @@ class AutoRule {
       provider: provider,
       clubKey: (o['clubKey'] ?? '').toString(),
       pageSlug: (o['pageSlug'] ?? '').toString(),
+      contactUrl: (o['contactUrl'] ?? '').toString(),
+      contactPhone: (o['contactPhone'] ?? '').toString(),
+      contactEmail: (o['contactEmail'] ?? '').toString(),
       weekdays: ints(o['weekdays']).toSet(),
       timeFrom: (o['timeFrom'] as num?)?.toInt() ?? 18 * 60,
       timeTo: (o['timeTo'] as num?)?.toInt() ?? 21 * 60 + 30,
@@ -190,5 +209,16 @@ class AutoRule {
       releaseDays: (o['releaseDays'] as num?)?.toInt(),
       releaseMinutes: (o['releaseMinutes'] as num?)?.toInt(),
     );
+  }
+
+  /// Le message préparé pour le club (SMS, WhatsApp, e-mail) pour ce jour-là.
+  String requestMessage(DateTime day) {
+    const days = ['', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
+    const months = ['', 'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre',
+        'novembre', 'décembre'];
+    String h(int m) => '${m ~/ 60}h${(m % 60).toString().padLeft(2, '0')}';
+    final duration = durations.isNotEmpty ? ' (${durations.first} min)' : '';
+    return 'Bonjour, je souhaiterais réserver un terrain de padel le ${days[day.weekday]} ${day.day} ${months[day.month]}, '
+        'entre ${h(timeFrom)} et ${h(timeTo)}$duration, pour 4 joueurs. Est-ce possible ? Merci !';
   }
 }
