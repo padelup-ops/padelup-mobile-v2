@@ -104,5 +104,14 @@ Ce qui ne marche pas dans l'app de test, et c'est normal :
 flutter test test/nearby_clubs_test.dart test/club_real_data_test.dart test/zone_clubs_test.dart test/overpass_test.dart test/booking_test.dart test/auto_rule_test.dart test/release_and_split_test.dart test/season_weather_test.dart
 ```
 
-Les 39 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
+Les 40 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
 n'a pas été modifié.
+
+### Recherche et rapidité (carte « Explorer les Clubs », onglet Clubs, choix du club d'un match)
+
+- La recherche de la carte cherche aussi dans les clubs de la zone, et une ville ou un code postal (« Lille »,
+  « 59000 ») donne tous les clubs à moins de 20 km de ce lieu. Un code postal est d'abord cherché dans les adresses
+  des clubs connus (sans réseau), puis par le géocodeur du téléphone.
+- La carte s'affiche dès que la position est connue, avec les clubs embarqués ; les clubs du serveur arrivent ensuite.
+- Position : réutilisée pendant 3 minutes et partagée entre les écrans, dernière position du téléphone si elle a
+  moins de 10 minutes, sinon mesure à environ 100 m près (8 s au plus) ; l'adresse ne fait plus attendre.

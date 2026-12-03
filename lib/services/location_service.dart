@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 
@@ -49,55 +51,48 @@ class LocationService {
     return true;
   }
 
-  // Get current location
-  Future<Position?> getCurrentLocation() async {
+  /// Position du joueur, au plus vite : celle trouvée il y a moins de 3 minutes, sinon la dernière connue du
+  /// téléphone (moins de 10 minutes), sinon une nouvelle mesure à environ 100 m près (bien plus rapide que la haute
+  /// précision, et assez pour les distances aux clubs). Les appels simultanés (carte, liste, écran) partagent la même
+  /// mesure. L'adresse est cherchée ensuite, sans faire attendre.
+  Future<Position?> getCurrentLocation() {
+    final p = _currentPosition;
+    if (p != null && DateTime.now().difference(p.timestamp).inMinutes < 3) return Future.value(p);
+    return _pending ??= _locate().whenComplete(() => _pending = null);
+  }
+
+  Future<Position?>? _pending;
+
+  Future<Position?> _locate() async {
     try {
-      // First check if location services are enabled
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        // Location services are disabled
-        return null;
-      }
-
-      // Check permission
-      LocationPermission permission = await Geolocator.checkPermission();
-      // Current permission status: $permission
-
+      if (!await Geolocator.isLocationServiceEnabled()) return null;
+      var permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
-        // Requested permission, new status: $permission
-
-        if (permission == LocationPermission.denied) {
-          // Location permission denied
-          return null;
-        }
+        if (permission == LocationPermission.denied) return null;
       }
+      if (permission == LocationPermission.deniedForever) return null;
 
-      if (permission == LocationPermission.deniedForever) {
-        // Location permission denied forever - need to open settings
-        return null;
-      }
-
-      // Getting current position...
-      _currentPosition = await Geolocator.getCurrentPosition(
-        desiredAccuracy: LocationAccuracy.high,
-        timeLimit: const Duration(seconds: 15),
-      );
-
-      // Got position: ${_currentPosition?.latitude}, ${_currentPosition?.longitude}
-
-      // Get address from coordinates
-      if (_currentPosition != null) {
-        await _getAddressFromLatLng(
-          _currentPosition!.latitude,
-          _currentPosition!.longitude,
+      Position? position;
+      try {
+        final last = await Geolocator.getLastKnownPosition();
+        if (last != null && DateTime.now().difference(last.timestamp).inMinutes < 10) position = last;
+      } catch (_) {}
+      try {
+        position ??= await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.medium,
+          timeLimit: const Duration(seconds: 8),
         );
+      } catch (_) {
+        // Pas de mesure à temps : la dernière position connue, même ancienne, vaut mieux que rien.
+        position = await Geolocator.getLastKnownPosition();
       }
-
-      return _currentPosition;
+      if (position == null) return _currentPosition;
+      _currentPosition = position;
+      if (_currentCity == null) unawaited(_getAddressFromLatLng(position.latitude, position.longitude));
+      return position;
     } catch (e) {
-      // Error getting location: $e
-      return null;
+      return _currentPosition;
     }
   }
 

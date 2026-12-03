@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:geocoding/geocoding.dart' as geo;
 
 import '../../services/club_service.dart';
@@ -26,19 +28,21 @@ class NearbyClubs {
     bool withZone = true,
   }) async {
     final q = search.trim();
+    // La recherche par nom part tout de suite au serveur, pendant que le téléphone cherche le lieu (ville, code postal).
+    final byName = ClubService.instance.getClubsPaginated(
+      page: 1,
+      pageSize: 100,
+      search: q.isNotEmpty ? q : null,
+      isPartner: isPartner,
+      minRating: minRating,
+      lat: me?.lat,
+      lng: me?.lng,
+      maxDistanceKm: maxDistanceKm,
+    );
+    unawaited(byName.then((_) {}, onError: (_) {})); // une erreur arrive à Future.wait, jamais « non traitée »
     final place = q.isEmpty ? null : await NearbyClubs.place(q);
-
-    final requests = <Future<Map<String, dynamic>>>[
-      ClubService.instance.getClubsPaginated(
-        page: 1,
-        pageSize: 100,
-        search: q.isNotEmpty ? q : null,
-        isPartner: isPartner,
-        minRating: minRating,
-        lat: me?.lat,
-        lng: me?.lng,
-        maxDistanceKm: maxDistanceKm,
-      ),
+    final responses = await Future.wait([
+      byName,
       if (place != null)
         ClubService.instance.getClubsPaginated(
           page: 1,
@@ -49,8 +53,7 @@ class NearbyClubs {
           lng: place.lng,
           maxDistanceKm: placeRadiusKm,
         ),
-    ];
-    final responses = await Future.wait(requests);
+    ]);
     final server = <ClubModel>[];
     void addServer(ClubModel c) {
       if (!server.any((s) => s.id == c.id)) server.add(c);
@@ -116,28 +119,83 @@ class NearbyClubs {
   }
 
   static final Map<String, LatLng2?> _places = {};
+  static final Map<String, DateTime> _misses = {};
 
-  /// Le lieu que désigne le texte cherché (ville, code postal), par le géocodeur du téléphone (Apple ou Google,
-  /// gratuit, sans clé). Seulement si le lieu trouvé porte bien ce nom ou ce code postal : un nom de club ne doit pas
-  /// déplacer la recherche n'importe où. Gardé pour la session.
+  /// Le lieu que désigne le texte cherché (ville, code postal). Un code postal est d'abord cherché dans les adresses
+  /// des clubs connus (sans réseau), puis par le géocodeur du téléphone (Apple ou Google, gratuit, sans clé) ; une
+  /// ville, d'abord par le géocodeur, puis dans les adresses des clubs. Le lieu trouvé doit porter ce nom ou ce code
+  /// postal : un nom de club ne doit pas déplacer la recherche n'importe où. Gardé pour la session.
   static Future<LatLng2?> place(String query) async {
     final q = fold(query);
     if (q.length < 3) return null;
     if (_places.containsKey(q)) return _places[q];
-    LatLng2? found;
+    final miss = _misses[q];
+    if (miss != null && DateTime.now().difference(miss).inMinutes < 2) return null;
+    final postcode = isPostcode(q);
+    LatLng2? found = postcode ? await _placeFromClubs(q) : null;
+    found ??= await _geocode(query, q);
+    // Un code postal seul est ambigu pour le géocodeur (France, Allemagne, Espagne…) : on précise la France.
+    if (found == null && RegExp(r'^\d{5}$').hasMatch(q)) found = await _geocode('$q, France', q);
+    if (found == null && !postcode) found = await _placeFromClubs(q);
+    if (_places.length > 50) _places.clear();
+    if (_misses.length > 100) _misses.clear();
+    // Un lieu trouvé est gardé pour la session ; un échec (pas un lieu, réseau, géocodeur saturé) deux minutes.
+    if (found != null) {
+      _places[q] = found;
+    } else {
+      _misses[q] = DateTime.now();
+    }
+    return found;
+  }
+
+  static bool isPostcode(String q) => RegExp(r'^\d{4,5}$').hasMatch(q.trim());
+
+  static Future<LatLng2?> _geocode(String address, String q) async {
     try {
-      final locations = await geo.locationFromAddress(query).timeout(const Duration(seconds: 6));
-      if (locations.isNotEmpty) {
-        final l = locations.first;
+      final locations = await geo.locationFromAddress(address).timeout(const Duration(seconds: 6));
+      for (final l in locations.take(3)) {
         final marks = await geo.placemarkFromCoordinates(l.latitude, l.longitude).timeout(const Duration(seconds: 6));
         if (marks.any((m) => placeMatches(q, [m.locality, m.subLocality, m.subAdministrativeArea, m.postalCode]))) {
-          found = (lat: l.latitude, lng: l.longitude);
+          return (lat: l.latitude, lng: l.longitude);
         }
       }
     } catch (_) {}
-    if (_places.length > 50) _places.clear();
-    _places[q] = found;
-    return found;
+    return null;
+  }
+
+  static Future<LatLng2?> _placeFromClubs(String q) async {
+    try {
+      await ZoneClubService.instance.load();
+      return placeFromClubs(q, ZoneClubService.instance.all);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Le lieu déduit des adresses des clubs : ceux qui ont ce code postal (« 59000 ») ou cette ville (« Lille »). Si
+  /// des villes homonymes sont loin l'une de l'autre, on garde le groupe le plus fourni (clubs à moins de 30 km).
+  static LatLng2? placeFromClubs(String query, Iterable<ZoneClub> clubs) {
+    String bare(String s) => fold(s).replaceAll(RegExp(r"[\s\-'’]+"), '');
+    final q = fold(query);
+    final postcode = isPostcode(q);
+    final b = bare(q);
+    if (b.length < 3) return null;
+    final hits = [
+      for (final z in clubs)
+        if (postcode ? z.postcode.replaceAll(' ', '') == q : (z.city.isNotEmpty && bare(z.city) == b)) z,
+    ];
+    if (hits.isEmpty) return null;
+    List<ZoneClub> around(ZoneClub a) =>
+        [for (final h in hits) if (ZoneClubService.distanceKm(a.latitude, a.longitude, h.latitude, h.longitude) <= 30) h];
+    var group = around(hits.first);
+    for (final a in hits.skip(1)) {
+      final g = around(a);
+      if (g.length > group.length) group = g;
+    }
+    return (
+      lat: group.map((z) => z.latitude).reduce((a, c) => a + c) / group.length,
+      lng: group.map((z) => z.longitude).reduce((a, c) => a + c) / group.length,
+    );
   }
 
   /// Le texte (déjà simplifié par [fold]) désigne-t-il ce lieu ? « lille » pour Lille, « 59000 » pour son code postal,

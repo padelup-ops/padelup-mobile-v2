@@ -69,4 +69,24 @@ void main() {
     final merged = sirene.mergedWith(osm, takeId: true);
     expect((merged.osmId, merged.name, merged.street, merged.courts), ('way/43', 'Padel Campus Arena', '795 Route de Lens', 6));
   });
+
+  test('lieu déduit des adresses des clubs : code postal, ville, homonymes éloignés', () {
+    const clubs = [
+      ZoneClub(osmId: 'res/I1', name: 'A', latitude: 50.63, longitude: 3.06, city: 'Lille', postcode: '59000'),
+      ZoneClub(osmId: 'res/I2', name: 'B', latitude: 50.65, longitude: 3.08, city: 'Lille', postcode: '59000'),
+      ZoneClub(osmId: 'way/3', name: 'C', latitude: 50.64, longitude: 2.99, city: 'Lomme', postcode: '59160'),
+      ZoneClub(osmId: 'way/4', name: 'D', latitude: 48.93, longitude: 2.36, city: 'Saint-Denis', postcode: '93200'),
+      ZoneClub(osmId: 'way/5', name: 'E', latitude: -20.88, longitude: 55.45, city: 'Saint-Denis', postcode: '97400'),
+      ZoneClub(osmId: 'way/6', name: 'F', latitude: -20.90, longitude: 55.47, city: 'Saint Denis', postcode: '97400'),
+    ];
+    final p = NearbyClubs.placeFromClubs('59000', clubs)!;
+    expect(p.lat, closeTo(50.64, 0.001));
+    expect(p.lng, closeTo(3.07, 0.001));
+    expect(NearbyClubs.placeFromClubs('59160', clubs)!.lng, closeTo(2.99, 0.001));
+    expect(NearbyClubs.placeFromClubs('lille', clubs)!.lat, closeTo(50.64, 0.001));
+    expect(NearbyClubs.placeFromClubs('Saint-Denis', clubs)!.lat, closeTo(-20.89, 0.001)); // le groupe le plus fourni
+    expect(NearbyClubs.placeFromClubs('75001', clubs), isNull);
+    expect(NearbyClubs.placeFromClubs('Padel Horizon', clubs), isNull);
+    expect((NearbyClubs.isPostcode('59000'), NearbyClubs.isPostcode('7700'), NearbyClubs.isPostcode('lille')), (true, true, false));
+  });
 }

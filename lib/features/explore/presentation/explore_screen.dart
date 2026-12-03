@@ -16,6 +16,7 @@ import '../../../services/saved_clubs_service.dart';
 import '../../../services/location_service.dart';
 import '../../../shared/utils/fuzzy_search_utils.dart';
 import '../../clubs/presentation/club_detail_screen.dart';
+import '../../zone/nearby_clubs.dart';
 import '../../zone/zone_clubs.dart';
 import '../../../shared/models/club_real_data.dart';
 import '../../zone/zone_club_screen.dart';
@@ -44,6 +45,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
   /// Zone affichée sur la carte (pour lire les clubs OpenStreetMap en direct).
   LatLngBounds? _visibleBounds;
 
+  /// Position du joueur (distances et tri de la recherche de clubs).
+  LatLng2? _myPosition;
+
   // Debounce timer for camera movements
   Timer? _cameraDebounceTimer;
 
@@ -63,11 +67,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
     setState(() {
       _isLoading = true;
     });
+    // Le fichier des clubs de la zone se lit pendant la recherche de la position.
+    unawaited(ZoneClubService.instance.load());
 
     try {
       final position = await LocationService.instance.getCurrentLocation();
       if (position != null) {
         _mapCenter = LatLng(position.latitude, position.longitude);
+        _myPosition = (lat: position.latitude, lng: position.longitude);
       }
     } catch (_) {
       // Keep default center
@@ -82,7 +89,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
-  /// Fetch clubs around a specific coordinate with pagination/limit
+  /// Clubs autour d'un point. Ceux de la zone (embarqués dans l'app, sans réseau) s'affichent tout de suite, et la
+  /// carte avec eux ; ceux du serveur les rejoignent à leur arrivée (un club présent des deux côtés reste unique).
   Future<void> _fetchClubsForCenter(LatLng center, {double maxDistanceKm = 80}) async {
     if (_isFetchingArea && !_isLoading) return;
 
@@ -91,21 +99,33 @@ class _ExploreScreenState extends State<ExploreScreen> {
       _showSearchThisAreaButton = false;
     });
 
+    final server = ClubService.instance.getClubsInArea(
+      lat: center.latitude,
+      lng: center.longitude,
+      maxDistanceKm: maxDistanceKm,
+      pageSize: 40,
+    );
+    final quick = await _zoneClubsAround(center, const [], maxDistanceKm);
+    if (mounted && quick.isNotEmpty) {
+      setState(() {
+        for (final club in quick) {
+          _loadedClubsMap.putIfAbsent(club.id, () => club);
+        }
+        _isLoading = false;
+      });
+    }
+
     try {
-      final clubs = await ClubService.instance.getClubsInArea(
-        lat: center.latitude,
-        lng: center.longitude,
-        maxDistanceKm: maxDistanceKm,
-        pageSize: 40,
-      );
-
-      final zone = await _zoneClubsAround(center, clubs, maxDistanceKm);
-
+      final clubs = await server;
       if (mounted) {
         setState(() {
-          for (final club in [...clubs, ...zone]) {
+          for (final club in clubs) {
             _loadedClubsMap[club.id] = club;
           }
+          _loadedClubsMap.removeWhere((id, _) {
+            final z = ZoneClub.isZoneId(id) ? ZoneClubService.instance.byId(id) : null;
+            return z != null && clubs.any((c) => ZoneClubService.duplicates(z, c));
+          });
           _lastFetchedCenter = center;
           _isFetchingArea = false;
         });
@@ -114,6 +134,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     } catch (e) {
       if (mounted) {
         setState(() {
+          _lastFetchedCenter = center;
           _isFetchingArea = false;
         });
       }
@@ -737,6 +758,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) => _ExploreClubSearchSheet(
         allClubs: _allClubsList,
+        me: _myPosition,
         onClubSelected: (club) {
           setState(() {
             _selectedClub = club;
@@ -755,11 +777,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
 class _ExploreClubSearchSheet extends StatefulWidget {
   final List<ClubModel> allClubs;
+  final LatLng2? me;
   final ValueChanged<ClubModel> onClubSelected;
 
   const _ExploreClubSearchSheet({
     required this.allClubs,
     required this.onClubSelected,
+    this.me,
   });
 
   @override
@@ -778,6 +802,9 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
   bool _hasMore = false;
   int _totalCount = 0;
   String _selectedFilter = 'all'; // 'all', 'favorites', 'partners', 'top_rated'
+
+  /// Recherche à laquelle correspond [_clubs] (pendant la frappe, les clubs affichés sont filtrés sur place).
+  String? _loadedQuery;
 
   Timer? _searchDebounceTimer;
 
@@ -831,46 +858,37 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
       return;
     }
 
+    final search = _searchController.text.trim();
+    final filter = _selectedFilter;
+    bool stale() => !mounted || _selectedFilter != filter || _searchController.text.trim() != search;
     try {
-      final search = _searchController.text.trim();
-      final bool? isPartner = _selectedFilter == 'partners' ? true : null;
-      final double? minRating = _selectedFilter == 'top_rated' ? 4.0 : null;
-
-      final data = await ClubService.instance.getClubsPaginated(
-        page: 1,
-        pageSize: 10,
-        search: search.isNotEmpty ? search : null,
-        isPartner: isPartner,
-        minRating: minRating,
+      // Les clubs du serveur et, pour « Tous », les clubs de padel de la zone (OpenStreetMap, recensement, Sirene),
+      // triés par distance. Une ville ou un code postal (« Lille », « 59000 ») donne tous les clubs autour de ce lieu.
+      var all = await NearbyClubs.list(
+        search: search,
+        me: widget.me,
+        isPartner: filter == 'partners' ? true : null,
+        minRating: filter == 'top_rated' ? 4.0 : null,
+        withZone: filter == 'all',
       );
-
-      final List<ClubModel> fetched = data['clubs'] as List<ClubModel>;
-      final bool hasMore = data['hasMore'] as bool;
-      final int total = data['total'] as int;
-
-      if (mounted) {
-        setState(() {
-          if (fetched.isEmpty && search.isEmpty && _selectedFilter == 'all' && widget.allClubs.isNotEmpty) {
-            _clubs = widget.allClubs;
-            _hasMore = false;
-            _totalCount = widget.allClubs.length;
-          } else {
-            _clubs = fetched;
-            _hasMore = hasMore;
-            _totalCount = total;
-          }
-          _isLoading = false;
-        });
-      }
+      if (all.isEmpty && search.isEmpty && filter == 'all') all = widget.allClubs;
+      if (stale()) return; // une recherche plus récente est en cours
+      setState(() {
+        _clubs = all;
+        _loadedQuery = search;
+        _hasMore = false;
+        _totalCount = all.length;
+        _isLoading = false;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _clubs = widget.allClubs;
-          _hasMore = false;
-          _totalCount = widget.allClubs.length;
-          _isLoading = false;
-        });
-      }
+      if (stale()) return;
+      setState(() {
+        _clubs = widget.allClubs;
+        _loadedQuery = null;
+        _hasMore = false;
+        _totalCount = widget.allClubs.length;
+        _isLoading = false;
+      });
     }
   }
 
@@ -946,7 +964,9 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
         return FuzzySearchUtils.matches('${club.name} ${club.address} ${club.city}', query);
       }).toList();
     }
-    if (query.isNotEmpty) {
+    // La recherche faite (nom, ville, code postal, clubs autour d'un lieu) n'est pas refiltrée ; seulement, pendant
+    // la frappe, les clubs déjà affichés, en attendant la nouvelle recherche.
+    if (query.isNotEmpty && query != _loadedQuery) {
       return _clubs.where((club) {
         return FuzzySearchUtils.matches('${club.name} ${club.address} ${club.city}', query);
       }).toList();
