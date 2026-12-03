@@ -41,4 +41,20 @@ void main() {
     expect(identical(await NearbyClubs.forMatch(c), c), isTrue);
     expect(ZoneClub.isZoneId(c.id), isFalse);
   });
+
+  test('recensement des équipements sportifs : source affichée, fusion avec un club OpenStreetMap', () {
+    const res = ZoneClub(osmId: 'res/I595080012', name: 'Footsal Roncq', latitude: 50.75, longitude: 3.12, courts: 2, city: 'Roncq');
+    const osm = ZoneClub(osmId: 'way/42', name: '', latitude: 50.7502, longitude: 3.1201, courts: 1);
+    expect(res.fromRecensement, isTrue);
+    expect(res.id, 'osm:res/I595080012');
+    expect(res.sourceNotice, contains('Recensement des équipements sportifs'));
+    expect(osm.fromRecensement, isFalse);
+    expect(osm.sourceNotice, contains('OpenStreetMap'));
+    final merged = res.mergedWith(osm, takeId: true);
+    expect((merged.osmId, merged.name, merged.city, merged.courts), ('way/42', 'Footsal Roncq', 'Roncq', 2));
+    expect(res.mergedWith(osm).osmId, 'res/I595080012');
+    final compact = ZoneClubService.parseCompact(
+        '{"fields":["id","name","lat","lon","courts","city"],"clubs":[["res/I595080012","Footsal Roncq",50.75,3.12,2,"Roncq"]]}');
+    expect(compact.single.fromRecensement, isTrue);
+  });
 }

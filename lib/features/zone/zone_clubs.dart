@@ -54,9 +54,19 @@ class ZoneClub {
 
   String get displayName => name.isEmpty ? 'Terrains de padel' : name;
 
+  /// Installation du Recensement des équipements sportifs (« res/I595080012 », ministère des Sports, Licence
+  /// Ouverte 2.0), ajoutée au fichier embarqué quand OpenStreetMap ne la connaît pas. Les autres viennent d'OSM.
+  bool get fromRecensement => osmId.startsWith('res/');
+
+  /// Mention de la source, sur la fiche du club.
+  String get sourceNotice => fromRecensement
+      ? 'Club repéré dans le Recensement des équipements sportifs (ministère des Sports, Licence Ouverte 2.0).'
+      : 'Club repéré sur OpenStreetMap (© contributeurs OpenStreetMap, ODbL).';
+
   /// Les infos lues en direct sur OpenStreetMap complètent celles du fichier embarqué, sans effacer ce qui manque.
-  ZoneClub mergedWith(ZoneClub fresh) => ZoneClub(
-        osmId: osmId,
+  /// [takeId] : le club lu en direct remplace celui-ci (installation du recensement que OSM connaît maintenant).
+  ZoneClub mergedWith(ZoneClub fresh, {bool takeId = false}) => ZoneClub(
+        osmId: takeId ? fresh.osmId : osmId,
         name: fresh.name.isNotEmpty ? fresh.name : name,
         latitude: fresh.latitude,
         longitude: fresh.longitude,
@@ -181,6 +191,17 @@ class ZoneClubService {
       for (final c in fresh) {
         final old = _byId[c.id];
         if (old == null) {
+          // Lieu que seul le recensement connaissait : le club OpenStreetMap le remplace, complété de ce qui lui manque
+          // (même règle que pour le fichier embarqué).
+          final twin = list.indexWhere(
+              (x) => x.fromRecensement && distanceKm(x.latitude, x.longitude, c.latitude, c.longitude) < 0.3);
+          if (twin >= 0) {
+            final merged = list[twin].mergedWith(c, takeId: true);
+            _byId.remove(list[twin].id);
+            list[twin] = merged;
+            _byId[merged.id] = merged;
+            continue;
+          }
           list.add(c);
           _byId[c.id] = c;
           added++;

@@ -234,7 +234,7 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
       child: Text(
-        'Club repéré sur OpenStreetMap (© contributeurs OpenStreetMap, ODbL). Ce n\'est pas un club partenaire PadelUp.',
+        '${club.sourceNotice} Ce n\'est pas un club partenaire PadelUp.',
         style: AppTextStyles.caption.copyWith(color: AppColors.textTertiary),
       ),
     );
