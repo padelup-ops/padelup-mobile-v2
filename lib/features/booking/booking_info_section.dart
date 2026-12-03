@@ -96,7 +96,10 @@ class _BookingHowBlockState extends State<BookingHowBlock> {
         Text('Comment réserver ici ?', style: AppTextStyles.labelLarge),
         const SizedBox(height: 6),
         if (answers.isEmpty && c.url.isEmpty && c.phone.isEmpty)
-          Text('Personne ne l\'a encore indiqué. Tu sais comment on réserve ? Dis-le : ça servira à tous les joueurs.',
+          Text(
+              BookingInfoService.unsupported
+                  ? 'Ni site ni téléphone connu pour ce club.'
+                  : 'Personne ne l\'a encore indiqué. Tu sais comment on réserve ? Dis-le : ça servira à tous les joueurs.',
               style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
         for (final a in answers.take(2)) _answer(a),
         if (answers.isEmpty && c.url.isNotEmpty) _row(Icons.language, 'Site du club', Uri.tryParse(c.url)?.host ?? c.url, () => _open(c.url)),
@@ -106,15 +109,17 @@ class _BookingHowBlockState extends State<BookingHowBlock> {
           text: 'Réservation assistée sur ce club',
           onPressed: () => showRuleEditor(context, club: club, assisted: c),
         ),
-        const SizedBox(height: 4),
-        Center(
-          child: TextButton.icon(
-            icon: const Icon(Icons.edit_outlined, size: 16, color: AppColors.primaryBlue),
-            label: Text(answers.any((a) => a.mine) ? 'Modifier mon info' : 'Indiquer comment réserver',
-                style: AppTextStyles.labelMedium.copyWith(color: AppColors.primaryBlue)),
-            onPressed: _share,
+        if (!BookingInfoService.unsupported) ...[
+          const SizedBox(height: 4),
+          Center(
+            child: TextButton.icon(
+              icon: const Icon(Icons.edit_outlined, size: 16, color: AppColors.primaryBlue),
+              label: Text(answers.any((a) => a.mine) ? 'Modifier mon info' : 'Indiquer comment réserver',
+                  style: AppTextStyles.labelMedium.copyWith(color: AppColors.primaryBlue)),
+              onPressed: _share,
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

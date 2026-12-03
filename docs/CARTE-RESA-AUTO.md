@@ -36,6 +36,9 @@ configure`). L'app de test reçoit les fichiers Firebase chiffrés depuis le dé
 | Météo de jeu (reprise de PadelUp Neo) : sur chaque fiche club, les 12 prochaines heures avec un indice padel sur 100 (pluie, vent au-delà de 20 km/h, froid sous 10 °C, chaleur au-delà de 31 °C) et la meilleure fenêtre pour jouer dehors. Source : MET Norway (gratuit, usage commercial permis, CC BY 4.0), lue par le serveur PadelUp (`GET /weather/`) qui garde chaque prévision 3 h : les conditions de MET Norway interdisent aux apps mobiles de l'appeler directement. Le bloc ne s'affiche pas si le serveur ne répond pas | `lib/features/weather/play_weather.dart`, `club_detail_screen.dart`, `zone_club_screen.dart` |
 | Ambiance de saison (reprise de PadelUp Neo) : feuilles en automne, neige à Noël et en hiver, confettis au Nouvel An, pétales au printemps, éclats de soleil l'été, derrière le contenu de l'accueil. Réglage « Ambiance de saison » dans le profil : selon la date, une saison au choix, ou aucune. N'intercepte aucun geste, s'arrête hors de l'onglet Accueil, et se calme avec « Réduire les animations » | `lib/features/season/seasons.dart`, `dashboard_screen.dart`, `profile_screen.dart` |
 | Vraies données des clubs : une note s'affiche seulement si le club a des avis de joueurs, un prix seulement d'après les terrains saisis dans PadelUp, un nombre de terrains d'après le serveur ou OpenStreetMap. Sinon rien n'est affiché (plus de « 4.0 », « 25 €/h » ni « 0 terrain » par défaut). L'onglet Clubs et le choix du club d'un match (création et modification) montrent aussi les clubs OpenStreetMap proches, triés par distance avec ceux du serveur, et relisent la zone en direct une fois par ouverture. Choisir un club OpenStreetMap pour un match l'ajoute d'abord au serveur (`POST /clubs/from-osm/`). La recherche d'un lieu (« Lille », « 59000 ») montre tous les clubs à moins de 20 km de ce lieu, même si leur adresse dit « Lomme » ou « Bondues » : le lieu est trouvé par le géocodeur du téléphone, et seulement s'il porte bien ce nom ou ce code postal | `lib/features/zone/nearby_clubs.dart`, `lib/shared/models/club_real_data.dart`, `club_card.dart`, `clubs_screen.dart`, `create_match_screen.dart`, `club_selection_bottom_sheet.dart`, `club_detail_screen.dart`, `explore_screen.dart`, `dashboard_screen.dart` |
+| Onglets « Playtomic » et « Anybuddy » de la carte « Explorer les clubs » et de sa recherche : filtrent les clubs réservables sur chaque plateforme. Un club y figure d'après les liens déjà connus de l'app, son site (lien Playtomic ou Anybuddy), la liste publique des clubs Anybuddy embarquée (`assets/data/anybuddy-clubs.txt`) et les liens partagés par les joueurs. Playtomic ne publie pas sa liste de clubs par zone (et refuse les robots) : l'onglet Playtomic est incomplet, un bandeau le dit | `explore_screen.dart`, `lib/features/booking/club_platforms.dart`, `anybuddy_api.dart` (`SlugIndex`) |
+| « Comment réserver ici ? » (clubs ni sur Playtomic ni sur Anybuddy) : les joueurs indiquent comment on réserve (lien Playtomic ou Anybuddy, site de réservation du club, téléphone, adhérents seulement) et quand les réservations ouvrent. La réponse la plus confirmée s'affiche sur la fiche ; un lien Playtomic ou Anybuddy partagé rend la réservation auto possible pour tous. Serveur : `GET/POST/DELETE /clubs/booking-info/`, `GET /clubs/booking-info/bulk/`. Sans ces routes, l'app ne propose pas de partager | `lib/features/booking/booking_info.dart`, `booking_info_section.dart`, `zone_slots_section.dart`, `club_links.dart` |
+| Réservation assistée (même clubs) : une règle comme la réservation auto, mais l'app ne réserve pas. À l'ouverture des réservations (J-x à hh:mm, d'après les joueurs, J-2 à 10:00 sinon), une notification « À toi de réserver » ouvre un écran avec le site du club, l'appel, ou un message déjà rédigé (SMS, WhatsApp, e-mail). « C'est réservé » note la partie et pose les rappels du match | `lib/features/autobook/assisted_booking_screen.dart`, `auto_rule.dart`, `auto_engine.dart`, `auto_screens.dart` |
 
 ## Règles à garder
 
@@ -93,7 +96,8 @@ Ce qui ne marche pas dans l'app de test, et c'est normal :
    README). Avant de déployer : faire accepter les conditions de MET Norway par un responsable de PadelUp, et régler
    `MET_USER_AGENT` (nom de l'app et contact de l'équipe). Le patch `0002-nettoyer-clubs.patch` ajoute la commande
    `nettoyer_clubs`, qui retire de la base les notes sans avis et le prix par défaut des clubs sans terrain (aperçu
-   d'abord, `--apply` pour appliquer, rien n'est supprimé).
+   d'abord, `--apply` pour appliquer, rien n'est supprimé). Les patchs `0004` (Google Maps, clé `GOOGLE_PLACES_API_KEY`) et `0005`
+   (« Comment réserver ici ? ») ajoutent les routes de ces deux fonctions.
 4. **iOS 15 minimum :** fait dans ce dépôt (projet Xcode et Podfile), car Xcode 27 refuse les cibles plus anciennes.
 5. **Radar et remise à zéro des statistiques :** ils sont prévus pour une version suivante et ne font pas partie de cette
    branche.
@@ -101,10 +105,10 @@ Ce qui ne marche pas dans l'app de test, et c'est normal :
 ## Tests
 
 ```
-flutter test test/nearby_clubs_test.dart test/club_real_data_test.dart test/zone_clubs_test.dart test/overpass_test.dart test/booking_test.dart test/auto_rule_test.dart test/release_and_split_test.dart test/season_weather_test.dart
+flutter test test/assisted_booking_test.dart test/google_places_test.dart test/nearby_clubs_test.dart test/club_real_data_test.dart test/zone_clubs_test.dart test/overpass_test.dart test/booking_test.dart test/auto_rule_test.dart test/release_and_split_test.dart test/season_weather_test.dart
 ```
 
-Les 46 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
+Les 50 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
 n'a pas été modifié.
 
 ### Recherche et rapidité (carte « Explorer les Clubs », onglet Clubs, choix du club d'un match)

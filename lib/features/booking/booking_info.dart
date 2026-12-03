@@ -104,6 +104,9 @@ class BookingInfoService {
 
   static final Map<String, ({DateTime at, List<BookingInfo> answers})> _cache = {};
 
+  /// Le serveur ne connaît pas encore cette fonction (404) : l'app ne propose pas de partager une réponse.
+  static bool unsupported = false;
+
   static List<BookingInfo> _parse(Object? body) => [
         if (body is Map && body['answers'] is List)
           for (final a in body['answers'] as List) BookingInfo.fromJson(a),
@@ -118,6 +121,7 @@ class BookingInfoService {
     if (h == null) return null;
     try {
       final r = await http.get(_uri('', {'ref': ref}), headers: h).timeout(const Duration(seconds: 10));
+      unsupported = r.statusCode == 404;
       if (r.statusCode != 200) return null;
       final answers = _parse(jsonDecode(utf8.decode(r.bodyBytes)));
       _cache[ref] = (at: DateTime.now(), answers: answers);
@@ -163,6 +167,10 @@ class BookingInfoService {
       }
       final msg = body is Map && body['error'] is String ? body['error'] as String : null;
       if (r.statusCode == 429) return (answers: null, error: 'Trop d\'envois d\'un coup : réessaie dans un moment.');
+      if (r.statusCode == 404) {
+        unsupported = true;
+        return (answers: null, error: 'Le serveur PadelUp ne propose pas encore cette fonction.');
+      }
       return (answers: null, error: msg ?? 'Le serveur PadelUp n\'a pas pu enregistrer ta réponse (${r.statusCode}).');
     } catch (_) {
       return (answers: null, error: 'Pas de connexion au serveur PadelUp.');
