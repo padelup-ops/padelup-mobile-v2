@@ -1,8 +1,9 @@
 import 'dart:collection';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
@@ -13,6 +14,7 @@ import '../booking/session_keeper.dart';
 import '../zone/zone_clubs.dart';
 import 'auto_engine.dart';
 import 'auto_rule.dart';
+import '../plus/padelup_plus.dart';
 import '../plus/plus_screen.dart';
 
 /// « Réservation auto » : les règles en veille, leur état, les comptes Playtomic / Anybuddy et les parties réservées.
@@ -751,65 +753,419 @@ class _AccountWebScreenState extends State<AccountWebScreen> {
   }
 }
 
-/// Sur l'accueil : la réservation auto en un coup d'œil (prochaine partie réservée, règles en veille).
-class AutoBookingHomeCard extends StatelessWidget {
+/// Accueil : carte « Réservation auto », faite pour se voir (fond noir, éclair vert citron).
+/// Animée : halo qui pulse autour de l'éclair, reflet qui traverse la carte, lueur verte, point « en veille » qui
+/// clignote, flèche qui invite à toucher. Tout s'arrête quand le téléphone demande moins de mouvements.
+class AutoBookingHomeCard extends StatefulWidget {
   const AutoBookingHomeCard({super.key});
+
+  @override
+  State<AutoBookingHomeCard> createState() => _AutoBookingHomeCardState();
+}
+
+class _AutoBookingHomeCardState extends State<AutoBookingHomeCard> with SingleTickerProviderStateMixin {
+  late final AnimationController _beat = AnimationController(vsync: this, duration: const Duration(milliseconds: 3200));
+  bool _still = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    if (_still) {
+      _beat.stop();
+    } else if (!_beat.isAnimating) {
+      _beat.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _beat.dispose();
+    super.dispose();
+  }
+
+  /// Petite pulsation (0 → 1 → 0) au début de chaque demi-cycle, quand un halo part de l'éclair.
+  static double bump(double v) {
+    final p = (v * 2) % 1;
+    return p < 0.16 ? math.sin(math.pi * p / 0.16) : 0;
+  }
+
+  void _open() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AutoBookingScreen()));
 
   @override
   Widget build(BuildContext context) {
     final engine = AutoBookingEngine.instance;
+    final plus = PadelUpPlus.instance;
     return ListenableBuilder(
-      listenable: engine,
+      listenable: Listenable.merge([engine, plus]),
       builder: (context, _) {
         final active = engine.rules.where((r) => r.active && !r.isExhausted).length;
         final next = engine.nextMatch;
         final snipe = engine.snipe;
-        final line = snipe != null && snipe.phase == SnipePhase.waiting
-            ? 'Ouverture à ${DateFormat('HH:mm').format(snipe.release)} chez ${snipe.clubName} : je suis prêt.'
+        final ready = snipe != null && snipe.phase == SnipePhase.waiting;
+        final idle = !ready && next == null && active == 0;
+        final (String badge, String line) = ready
+            ? (
+                'PRÊT',
+                'Ouverture à ${DateFormat('HH:mm').format(snipe.release)} chez ${snipe.clubName} : je suis prêt.',
+              )
             : next != null
-            ? 'Prochaine partie : ${next.clubName}, ${DateFormat("EEE d MMM 'à' HH:mm", 'fr_FR').format(next.start.toLocal())}'
+            ? (
+                'RÉSERVÉ',
+                'Prochaine partie : ${next.clubName}, ${DateFormat("EEE d MMM 'à' HH:mm", 'fr_FR').format(next.start.toLocal())}',
+              )
             : active > 0
-            ? '$active règle${active > 1 ? 's' : ''} en veille : je te préviens dès qu\'un terrain se libère.'
-            : 'Choisis un club et ton créneau : je surveille et je réserve pour toi.';
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-          child: Material(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AutoBookingScreen())),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 22,
-                      backgroundColor: AppColors.primaryBlue.withValues(alpha: 0.1),
-                      child: const Icon(Icons.bolt, color: AppColors.primaryBlue),
+            ? (
+                'EN VEILLE',
+                '$active règle${active > 1 ? 's' : ''} en veille : je te préviens dès qu\'un terrain se libère.',
+              )
+            : ('NOUVEAU', 'Choisis un club et ton créneau : je surveille et je réserve pour toi.');
+        final access = plus.access;
+        final free = plus.enforced && access != null && !access.subscribed ? access.freeLeft : 0;
+        final watching = active > 0 || ready;
+
+        final content = Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  _BoltBeacon(beat: _beat, still: _still),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'Réservation auto',
+                              style: AppTextStyles.bodyLarge.copyWith(
+                                color: AppColors.textOnDark,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                height: 1.2,
+                              ),
+                            ),
+                            _StateBadge(label: badge, live: watching, beat: _beat, still: _still),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          line,
+                          style: AppTextStyles.bodySmall.copyWith(color: AppColors.textOnDark.withValues(alpha: 0.75)),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Réservation auto',
-                            style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(line, style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
-                        ],
+                  ),
+                  if (!idle) ...[
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: const BoxDecoration(color: AppColors.primaryLime, shape: BoxShape.circle),
+                      child: _Nudge(
+                        beat: _beat,
+                        still: _still,
+                        child: const Icon(Icons.arrow_forward, color: AppColors.textOnPrimary, size: 20),
                       ),
                     ),
-                    const Icon(Icons.arrow_forward_ios, color: AppColors.textTertiary, size: 16),
+                  ],
+                ],
+              ),
+              if (idle) ...[
+                const SizedBox(height: 14),
+                Container(
+                  height: 46,
+                  decoration: BoxDecoration(color: AppColors.primaryLime, borderRadius: BorderRadius.circular(23)),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Activer la réservation auto',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyles.bodyMedium.copyWith(
+                            color: AppColors.textOnPrimary,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _Nudge(
+                        beat: _beat,
+                        still: _still,
+                        child: const Icon(Icons.arrow_forward, color: AppColors.textOnPrimary, size: 20),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (free > 0) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    const Icon(Icons.card_giftcard, color: AppColors.primaryLime, size: 16),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        free == 1 ? '1 réservation auto offerte' : '$free réservations auto offertes',
+                        style: AppTextStyles.bodySmall.copyWith(
+                          color: AppColors.primaryLime,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
+              ],
+            ],
+          ),
+        );
+
+        final card = RepaintBoundary(
+          child: Material(
+            color: AppColors.black,
+            borderRadius: BorderRadius.circular(24),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: _open,
+              splashColor: AppColors.primaryLime.withValues(alpha: 0.18),
+              highlightColor: AppColors.primaryLime.withValues(alpha: 0.06),
+              child: Stack(
+                children: [
+                  // Grand éclair en filigrane dans le coin.
+                  Positioned(
+                    right: -18,
+                    bottom: -36,
+                    child: Transform.rotate(
+                      angle: -0.25,
+                      child: Icon(Icons.bolt, size: 150, color: AppColors.primaryLime.withValues(alpha: 0.12)),
+                    ),
+                  ),
+                  content,
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: CustomPaint(painter: _SheenPainter(_beat, still: _still)),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
         );
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+          child: Semantics(
+            button: true,
+            label: 'Réservation auto, $badge. $line',
+            excludeSemantics: true,
+            child: AnimatedBuilder(
+              animation: _beat,
+              builder: (context, child) {
+                final glow = _still ? 0.5 : 0.5 + 0.5 * math.sin(2 * math.pi * _beat.value);
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: AppColors.primaryLime.withValues(alpha: 0.35 + 0.35 * glow)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.primaryLime.withValues(alpha: 0.16 + 0.22 * glow),
+                        blurRadius: 14 + 10 * glow,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: child,
+                );
+              },
+              child: card,
+            ),
+          ),
+        );
       },
+    );
+  }
+}
+
+/// Éclair vert citron dans un rond, avec deux halos qui partent en continu (comme un radar) et un petit battement.
+class _BoltBeacon extends StatelessWidget {
+  const _BoltBeacon({required this.beat, required this.still});
+
+  final Animation<double> beat;
+  final bool still;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 60,
+      height: 60,
+      child: CustomPaint(
+        painter: _HaloPainter(beat, still: still),
+        child: Center(
+          child: AnimatedBuilder(
+            animation: beat,
+            builder: (context, child) =>
+                Transform.scale(scale: still ? 1 : 1 + 0.12 * _AutoBookingHomeCardState.bump(beat.value), child: child),
+            child: Container(
+              width: 46,
+              height: 46,
+              decoration: const BoxDecoration(color: AppColors.primaryLime, shape: BoxShape.circle),
+              child: const Icon(Icons.bolt, color: AppColors.textOnPrimary, size: 30),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HaloPainter extends CustomPainter {
+  _HaloPainter(this.beat, {required this.still}) : super(repaint: beat);
+
+  final Animation<double> beat;
+  final bool still;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final paint = Paint()..style = PaintingStyle.stroke;
+    if (still) {
+      paint
+        ..strokeWidth = 2
+        ..color = AppColors.primaryLime.withValues(alpha: 0.35);
+      canvas.drawCircle(c, 27, paint);
+      return;
+    }
+    for (final shift in const [0.0, 0.5]) {
+      final p = Curves.easeOut.transform((beat.value + shift) % 1);
+      paint
+        ..strokeWidth = 3 - 2 * p
+        ..color = AppColors.primaryLime.withValues(alpha: 0.6 * (1 - p));
+      canvas.drawCircle(c, 23 + 9 * p, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HaloPainter old) => old.still != still || old.beat != beat;
+}
+
+/// Reflet clair qui traverse la carte en diagonale au début de chaque cycle.
+class _SheenPainter extends CustomPainter {
+  _SheenPainter(this.beat, {required this.still}) : super(repaint: beat);
+
+  final Animation<double> beat;
+  final bool still;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (still || beat.value > 0.4) return;
+    final t = Curves.easeInOut.transform(beat.value / 0.4);
+    final rect = Offset.zero & size;
+    final paint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          Colors.white.withValues(alpha: 0),
+          Colors.white.withValues(alpha: 0.18),
+          Colors.white.withValues(alpha: 0),
+        ],
+        stops: const [0.4, 0.5, 0.6],
+        transform: _SlideGradient(-1.2 + 2.4 * t),
+      ).createShader(rect);
+    canvas.drawRect(rect, paint);
+  }
+
+  @override
+  bool shouldRepaint(_SheenPainter old) => old.still != still || old.beat != beat;
+}
+
+/// Décale le dégradé du reflet sur la largeur de la carte.
+class _SlideGradient extends GradientTransform {
+  const _SlideGradient(this.dx);
+
+  final double dx;
+
+  @override
+  Matrix4? transform(Rect bounds, {TextDirection? textDirection}) => Matrix4.translationValues(bounds.width * dx, 0, 0);
+}
+
+/// Pastille d'état (NOUVEAU, EN VEILLE, PRÊT, RÉSERVÉ), avec un point qui clignote quand une surveillance tourne.
+class _StateBadge extends StatelessWidget {
+  const _StateBadge({required this.label, required this.live, required this.beat, required this.still});
+
+  final String label;
+  final bool live;
+  final Animation<double> beat;
+  final bool still;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: AppColors.primaryLime, borderRadius: BorderRadius.circular(10)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (live) ...[
+            AnimatedBuilder(
+              animation: beat,
+              builder: (context, child) => Opacity(
+                opacity: still ? 1 : 0.3 + 0.7 * (0.5 + 0.5 * math.cos(4 * math.pi * beat.value)),
+                child: child,
+              ),
+              child: Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(color: AppColors.textOnPrimary, shape: BoxShape.circle),
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppColors.textOnPrimary,
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+                letterSpacing: 0.8,
+                height: 1.2,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Flèche qui avance un peu à chaque battement (« touche-moi »).
+class _Nudge extends StatelessWidget {
+  const _Nudge({required this.beat, required this.still, required this.child});
+
+  final Animation<double> beat;
+  final bool still;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (still) return child;
+    return AnimatedBuilder(
+      animation: beat,
+      builder: (context, child) =>
+          Transform.translate(offset: Offset(4 * _AutoBookingHomeCardState.bump(beat.value), 0), child: child),
+      child: child,
     );
   }
 }
