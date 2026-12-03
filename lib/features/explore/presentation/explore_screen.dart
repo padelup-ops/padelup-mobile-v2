@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
@@ -38,6 +39,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
   LatLng? _lastFetchedCenter;
   double _mapZoom = 11.0;
   bool _showSearchThisAreaButton = false;
+
+  /// Zone affichée sur la carte (pour lire les clubs OpenStreetMap en direct).
+  LatLngBounds? _visibleBounds;
 
   // Debounce timer for camera movements
   Timer? _cameraDebounceTimer;
@@ -105,6 +109,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           _isFetchingArea = false;
         });
       }
+      unawaited(_refreshLiveClubs(center, maxDistanceKm));
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -130,6 +135,40 @@ class _ExploreScreenState extends State<ExploreScreen> {
     }
   }
 
+  /// Clubs ajoutés à OpenStreetMap depuis la construction de l'app : la zone affichée est relue en direct (API
+  /// publique Overpass), puis les nouveaux clubs rejoignent la carte. En cas d'échec, les clubs embarqués restent.
+  Future<void> _refreshLiveClubs(LatLng center, double maxDistanceKm) async {
+    final b = _visibleBounds;
+    double south, west, north, east;
+    if (b != null &&
+        b.northeast.latitude - b.southwest.latitude <= 1.2 &&
+        b.northeast.longitude - b.southwest.longitude <= 1.6 &&
+        b.northeast.longitude > b.southwest.longitude) {
+      south = b.southwest.latitude;
+      west = b.southwest.longitude;
+      north = b.northeast.latitude;
+      east = b.northeast.longitude;
+    } else {
+      final km = math.min(maxDistanceKm, 40.0);
+      final dLat = km / 111.0;
+      final dLon = km / (111.0 * math.max(0.2, math.cos(center.latitude * math.pi / 180)));
+      south = center.latitude - dLat;
+      north = center.latitude + dLat;
+      west = center.longitude - dLon;
+      east = center.longitude + dLon;
+    }
+    final added = await ZoneClubService.instance.refreshArea(south: south, west: west, north: north, east: east);
+    if (!mounted || added == 0) return;
+    final serverClubs = _loadedClubsMap.values.where((c) => !ZoneClub.isZoneId(c.id)).toList();
+    final zone = await _zoneClubsAround(center, serverClubs, maxDistanceKm);
+    if (!mounted) return;
+    setState(() {
+      for (final club in zone) {
+        _loadedClubsMap[club.id] = club;
+      }
+    });
+  }
+
   /// Fiche du club : celle de l'app pour un club du serveur, la fiche « zone » (créneaux, réservation) pour un club
   /// OpenStreetMap.
   void _openClub(ClubModel club) {
@@ -144,6 +183,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   void _onCameraChanged(LatLng center, double zoom, LatLngBounds? bounds) {
+    _visibleBounds = bounds;
     _mapCenter = center;
     _mapZoom = zoom;
 

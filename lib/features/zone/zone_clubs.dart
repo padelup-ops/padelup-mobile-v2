@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:http/http.dart' as http;
 
 import '../../shared/models/club_model.dart';
 
@@ -52,6 +53,25 @@ class ZoneClub {
   static bool isZoneId(String id) => id.startsWith(idPrefix);
 
   String get displayName => name.isEmpty ? 'Terrains de padel' : name;
+
+  /// Les infos lues en direct sur OpenStreetMap complètent celles du fichier embarqué, sans effacer ce qui manque.
+  ZoneClub mergedWith(ZoneClub fresh) => ZoneClub(
+        osmId: osmId,
+        name: fresh.name.isNotEmpty ? fresh.name : name,
+        latitude: fresh.latitude,
+        longitude: fresh.longitude,
+        courts: math.max(courts, fresh.courts),
+        indoor: math.max(indoor, fresh.indoor),
+        outdoor: math.max(outdoor, fresh.outdoor),
+        city: fresh.city.isNotEmpty ? fresh.city : city,
+        postcode: fresh.postcode.isNotEmpty ? fresh.postcode : postcode,
+        street: fresh.street.isNotEmpty ? fresh.street : street,
+        country: fresh.country.isNotEmpty ? fresh.country : country,
+        website: fresh.website.isNotEmpty ? fresh.website : website,
+        phone: fresh.phone.isNotEmpty ? fresh.phone : phone,
+        email: fresh.email.isNotEmpty ? fresh.email : email,
+        openingHours: fresh.openingHours.isNotEmpty ? fresh.openingHours : openingHours,
+      );
 
   String get address {
     final town = [postcode, city].where((s) => s.isNotEmpty).join(' ');
@@ -138,6 +158,49 @@ class ZoneClubService {
 
   ZoneClub? byId(String id) => _byId[id];
 
+  /// Zones déjà actualisées en direct (clé : carré d'environ 5 km), avec l'heure : au plus une fois toutes les 10 min.
+  final Map<String, DateTime> _liveRefreshed = {};
+  final Set<String> _refreshing = {};
+
+  /// Mise à jour en direct de la zone affichée sur la carte, par l'API publique d'OpenStreetMap (Overpass) : les
+  /// clubs ajoutés à OpenStreetMap depuis la construction de l'app apparaissent, et les infos des autres sont
+  /// complétées. Seulement quand la carte montre une zone assez petite (une ville, un département). Répond le nombre
+  /// de nouveaux clubs (0 en cas d'échec : l'app garde les clubs embarqués).
+  Future<int> refreshArea({required double south, required double west, required double north, required double east}) async {
+    await load();
+    if (north - south > 1.2 || east - west > 1.6 || north <= south || east <= west) return 0;
+    final key = '${((south + north) / 2 * 20).floor()}:${((west + east) / 2 * 20).floor()}';
+    final last = _liveRefreshed[key];
+    if (_refreshing.contains(key) || (last != null && DateTime.now().difference(last).inMinutes < 10)) return 0;
+    _refreshing.add(key);
+    try {
+      final fresh = await Overpass.clubs(south: south, west: west, north: north, east: east);
+      var added = 0;
+      final list = List<ZoneClub>.of(_clubs);
+      for (final c in fresh) {
+        final old = _byId[c.id];
+        if (old == null) {
+          list.add(c);
+          _byId[c.id] = c;
+          added++;
+        } else {
+          final merged = old.mergedWith(c);
+          _byId[c.id] = merged;
+          final i = list.indexWhere((x) => x.id == c.id);
+          if (i >= 0) list[i] = merged;
+        }
+      }
+      _clubs = list;
+      _liveRefreshed[key] = DateTime.now();
+      return added;
+    } catch (e) {
+      debugPrint('OpenStreetMap indisponible, clubs embarqués gardés : $e');
+      return 0;
+    } finally {
+      _refreshing.remove(key);
+    }
+  }
+
   /// Les clubs les plus proches d'un point, dans un rayon (km).
   List<(ZoneClub, double)> near(double lat, double lon, {double radiusKm = 60, int limit = 300}) {
     final out = <(ZoneClub, double)>[];
@@ -209,4 +272,135 @@ class ZoneClubService {
 
   /// Un club de la zone fait doublon avec un club du serveur s'il est à moins de 200 m.
   static bool duplicates(ZoneClub z, ClubModel c) => distanceKm(z.latitude, z.longitude, c.latitude, c.longitude) < 0.2;
+}
+
+/// L'API publique d'OpenStreetMap (Overpass), avec deux serveurs de secours. Même requête et même regroupement que
+/// le fichier embarqué (padelup/tools/zone_clubs.py) et que PadelUp Neo : tout ce qui porte l'étiquette sport=padel.
+class Overpass {
+  static const mirrors = [
+    'https://overpass-api.de/api/interpreter',
+    'https://overpass.kumi.systems/api/interpreter',
+    'https://overpass.private.coffee/api/interpreter',
+  ];
+
+  static String query(double south, double west, double north, double east) {
+    String f(double v) => v.toStringAsFixed(5);
+    return '[out:json][timeout:25];nwr["sport"~"(^|;)padel(;|\$)"](${f(south)},${f(west)},${f(north)},${f(east)});out center tags;';
+  }
+
+  static Future<List<ZoneClub>> clubs({required double south, required double west, required double north, required double east}) async {
+    Object lastError = 'aucun serveur';
+    for (final mirror in mirrors) {
+      try {
+        final r = await http
+            .post(Uri.parse(mirror), body: {'data': query(south, west, north, east)})
+            .timeout(const Duration(seconds: 30));
+        if (r.statusCode != 200) {
+          lastError = 'HTTP ${r.statusCode}';
+          continue;
+        }
+        final root = jsonDecode(utf8.decode(r.bodyBytes));
+        final elements = (root is Map ? root['elements'] : null) as List? ?? const [];
+        return group(elements.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList());
+      } catch (e) {
+        lastError = e;
+      }
+    }
+    throw Exception('Overpass : $lastError');
+  }
+
+  /// Les terrains (leisure=pitch) rejoignent le lieu nommé le plus proche (300 m) ; sans lieu, ils forment un club.
+  static List<ZoneClub> group(List<Map<String, dynamic>> elements) {
+    final venues = <_Venue>[];
+    final pitches = <(double, double, Map<String, String>, String)>[];
+    for (final el in elements) {
+      final type = el['type']?.toString(), id = el['id'];
+      if (type == null || id == null) continue;
+      final tags = <String, String>{
+        for (final e in ((el['tags'] as Map?) ?? const {}).entries) e.key.toString(): e.value.toString(),
+      };
+      final center = el['center'] as Map?;
+      final lat = (el['lat'] ?? center?['lat']) as num?, lon = (el['lon'] ?? center?['lon']) as num?;
+      if (lat == null || lon == null || tags['access'] == 'private' || tags['access'] == 'no') continue;
+      final osm = '$type/$id';
+      if (tags['leisure'] == 'pitch') {
+        pitches.add((lat.toDouble(), lon.toDouble(), tags, osm));
+      } else {
+        venues.add(_Venue(_club(osm, lat.toDouble(), lon.toDouble(), tags)));
+      }
+    }
+    for (final (lat, lon, tags, osm) in pitches) {
+      int? best;
+      var bestKm = 0.3;
+      for (var i = 0; i < venues.length; i++) {
+        final d = ZoneClubService.distanceKm(lat, lon, venues[i].club.latitude, venues[i].club.longitude);
+        if (d < bestKm) {
+          best = i;
+          bestKm = d;
+        }
+      }
+      final index = best ?? (venues..add(_Venue(_club(osm, lat, lon, tags)))).length - 1;
+      final v = venues[index];
+      if (v.name.isEmpty) v.name = tags['name'] ?? '';
+      if (v.city.isEmpty) v.city = tags['addr:city'] ?? '';
+      v.courts += int.tryParse(tags['courts'] ?? '') ?? 1;
+      if (tags['indoor'] == 'yes' || tags['covered'] == 'yes') {
+        v.indoor++;
+      } else if (tags['indoor'] == 'no' || tags['covered'] == 'no') {
+        v.outdoor++;
+      }
+    }
+    return [
+      for (final v in venues)
+        if (v.courts > 0 || v.name.isNotEmpty) v.build(),
+    ];
+  }
+
+  static ZoneClub _club(String osm, double lat, double lon, Map<String, String> tags) {
+    var website = (tags['website'] ?? tags['contact:website'] ?? tags['url'] ?? '').split(';').first.trim();
+    if (website.isNotEmpty && !website.startsWith('http')) website = 'https://$website';
+    final street = [tags['addr:housenumber'], tags['addr:street']].whereType<String>().join(' ');
+    return ZoneClub(
+      osmId: osm,
+      name: tags['name'] ?? tags['operator'] ?? '',
+      latitude: lat,
+      longitude: lon,
+      city: tags['addr:city'] ?? tags['addr:town'] ?? tags['addr:village'] ?? '',
+      postcode: tags['addr:postcode'] ?? '',
+      street: street,
+      country: (tags['addr:country'] ?? '').toUpperCase(),
+      website: website,
+      phone: (tags['phone'] ?? tags['contact:phone'] ?? '').split(';').first.trim(),
+      email: tags['email'] ?? tags['contact:email'] ?? '',
+      openingHours: tags['opening_hours'] ?? '',
+    );
+  }
+}
+
+class _Venue {
+  _Venue(this.club)
+      : name = club.name,
+        city = club.city;
+  final ZoneClub club;
+  String name;
+  String city;
+  int courts = 0, indoor = 0, outdoor = 0;
+
+  ZoneClub build() => ZoneClub(
+        osmId: club.osmId,
+        name: name,
+        latitude: club.latitude,
+        longitude: club.longitude,
+        courts: courts,
+        indoor: indoor,
+        outdoor: outdoor,
+        city: city,
+        postcode: club.postcode,
+        street: club.street,
+        country: club.country,
+        website: club.website,
+        phone: club.phone,
+        email: club.email,
+        openingHours: club.openingHours,
+      );
 }
