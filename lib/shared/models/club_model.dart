@@ -20,6 +20,10 @@ class ClubModel {
   /// Nombre de terrains connu hors de PadelUp (OpenStreetMap), quand le club n'a pas de terrains sur le serveur.
   final int knownCourts;
 
+  /// Réservation en ligne saisie par l'équipe PadelUp sur le club (serveur) : identifiant Playtomic, slug Anybuddy.
+  final String playtomicTenantId;
+  final String anybuddySlug;
+
   ClubModel({
     required this.id,
     required this.name,
@@ -39,6 +43,8 @@ class ClubModel {
     this.isPartner = false,
     this.distance = 0.0,
     this.knownCourts = 0,
+    this.playtomicTenantId = '',
+    this.anybuddySlug = '',
   });
 
   /// Copie à une autre distance (liste des clubs triée autour du joueur).
@@ -61,6 +67,8 @@ class ClubModel {
         isPartner: isPartner,
         distance: km,
         knownCourts: knownCourts,
+        playtomicTenantId: playtomicTenantId,
+        anybuddySlug: anybuddySlug,
       );
 
   factory ClubModel.fromJson(Map<String, dynamic> json) {
@@ -96,6 +104,8 @@ class ClubModel {
       ),
       isPartner: json['is_partner'] ?? json['isPartner'] ?? false,
       distance: json['distance'] != null ? double.tryParse(json['distance'].toString()) ?? 0.0 : 0.0,
+      playtomicTenantId: (json['playtomic_tenant_id'] ?? '').toString().trim(),
+      anybuddySlug: (json['anybuddy_slug'] ?? '').toString().trim(),
     );
   }
 
@@ -116,6 +126,8 @@ class ClubModel {
       'priceRange': priceRange.toJson(),
       'isPartner': isPartner,
       'distance': distance,
+      if (playtomicTenantId.isNotEmpty) 'playtomic_tenant_id': playtomicTenantId,
+      if (anybuddySlug.isNotEmpty) 'anybuddy_slug': anybuddySlug,
     };
   }
 }

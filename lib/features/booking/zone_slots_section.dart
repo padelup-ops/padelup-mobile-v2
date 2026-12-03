@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
@@ -9,6 +10,7 @@ import 'booking_flow_screen.dart';
 import 'booking_info_section.dart';
 import 'booking_models.dart';
 import 'club_links.dart';
+import 'playtomic_api.dart';
 
 /// « Créneaux libres » sur la fiche d'un club de la zone : le club est retrouvé sur Anybuddy ou Playtomic, puis
 /// ses créneaux sont lus en direct pour le jour choisi. Toucher une heure ouvre la réservation. Sinon : « Comment
@@ -45,7 +47,7 @@ class _ZoneSlotsSectionState extends State<ZoneSlotsSection> {
       _link = link;
       _resolving = false;
     });
-    if (link != null) await _load();
+    if (link != null && !link.pageOnly) await _load();
   }
 
   Future<void> _load() async {
@@ -121,6 +123,38 @@ class _ZoneSlotsSectionState extends State<ZoneSlotsSection> {
       return [
         if (_error != null) ...[_line(Icons.info_outline, _error!), const SizedBox(height: 8)],
         // « Comment réserver ici ? » : ce qu'en disent les joueurs, et la réservation assistée.
+        BookingHowBlock(
+          club: widget.club,
+          onLinked: () {
+            setState(() {
+              _resolving = true;
+              _error = null;
+            });
+            _resolve();
+          },
+        ),
+      ];
+    }
+    if (_link!.pageOnly) {
+      // Seulement la page Playtomic du club : ses créneaux s'y voient ; le lien de partage relie la fiche.
+      return [
+        _line(Icons.info_outline,
+            'Ce club réserve sur Playtomic. Pour voir ses créneaux ici et la réservation auto, il faut le lien de partage '
+            'du club (dans Playtomic : Partager → copier le lien), à donner dans « Comment réserver ici ? ».'),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.open_in_new, color: AppColors.primaryBlue),
+          label: Text('Voir les créneaux sur Playtomic',
+              style: AppTextStyles.labelLarge.copyWith(color: AppColors.primaryBlue)),
+          style: OutlinedButton.styleFrom(
+            side: const BorderSide(color: AppColors.primaryBlue),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            minimumSize: const Size.fromHeight(44),
+          ),
+          onPressed: () => launchUrl(Uri.parse(PlaytomicApi.clubUrl(_link!.slug, _day)),
+              mode: LaunchMode.externalApplication),
+        ),
+        const SizedBox(height: 10),
         BookingHowBlock(
           club: widget.club,
           onLinked: () {

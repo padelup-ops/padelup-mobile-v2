@@ -7,6 +7,7 @@ import '../zone/zone_clubs.dart';
 import 'anybuddy_api.dart';
 import 'booking_info.dart';
 import 'booking_models.dart';
+import 'club_site_links.dart';
 import 'playtomic_api.dart';
 
 /// Le lien d'un club de la carte vers Playtomic ou Anybuddy, retrouvé une fois puis gardé sur le téléphone.
@@ -16,6 +17,9 @@ class ClubLink {
   final String slug; // page du club (Playtomic : playtomic.com/clubs/<slug>)
 
   const ClubLink(this.provider, this.key, this.slug);
+
+  /// Page Playtomic du club seulement (sans son identifiant) : ses créneaux se voient sur Playtomic, pas dans l'app.
+  bool get pageOnly => provider == BookingProvider.playtomic && key.isEmpty;
 
   Map<String, dynamic> toJson() => {'p': provider.name, 'k': key, 's': slug};
 
@@ -33,15 +37,17 @@ class ClubLinks {
 
   static const _key = 'zone.clubLinks.v1';
   static const _rejectedKey = 'zone.playtomicRejected.v1';
-  static const _missKey = 'zone.linkMiss.v1';
-  static const _ptMissKey = 'zone.playtomicMiss.v1';
-  static const _ptBlockedKey = 'zone.playtomicBlocked.v1';
+  // v2 : les clubs notés introuvables avant la lecture des sites (recherche Playtomic sans résultat) sont revus.
+  static const _missKey = 'zone.linkMiss.v2';
+  static const _siteMissKey = 'zone.siteLinkMiss.v1';
 
   Map<String, ClubLink>? _links;
   Map<String, List<String>> _rejected = {};
   Map<String, int> _miss = {};
-  Map<String, int> _ptMiss = {};
-  int _ptBlocked = 0;
+  Map<String, int> _siteMiss = {};
+
+  static Map<String, int> _times(String? raw) =>
+      raw == null ? {} : (jsonDecode(raw) as Map).map((k, v) => MapEntry(k.toString(), (v as num).toInt()));
 
   Future<void> _load() async {
     if (_links != null) return;
@@ -59,11 +65,8 @@ class ClubLinks {
     if (rej != null) {
       _rejected = (jsonDecode(rej) as Map).map((k, v) => MapEntry(k.toString(), (v as List).map((e) => e.toString()).toList()));
     }
-    final miss = prefs.getString(_missKey);
-    if (miss != null) _miss = (jsonDecode(miss) as Map).map((k, v) => MapEntry(k.toString(), (v as num).toInt()));
-    final ptMiss = prefs.getString(_ptMissKey);
-    if (ptMiss != null) _ptMiss = (jsonDecode(ptMiss) as Map).map((k, v) => MapEntry(k.toString(), (v as num).toInt()));
-    _ptBlocked = prefs.getInt(_ptBlockedKey) ?? 0;
+    _miss = _times(prefs.getString(_missKey));
+    _siteMiss = _times(prefs.getString(_siteMissKey));
   }
 
   Future<void> _save() async {
@@ -71,8 +74,7 @@ class ClubLinks {
     await prefs.setString(_key, jsonEncode(_links!.map((k, v) => MapEntry(k, v.toJson()))));
     await prefs.setString(_rejectedKey, jsonEncode(_rejected));
     await prefs.setString(_missKey, jsonEncode(_miss));
-    await prefs.setString(_ptMissKey, jsonEncode(_ptMiss));
-    await prefs.setInt(_ptBlockedKey, _ptBlocked);
+    await prefs.setString(_siteMissKey, jsonEncode(_siteMiss));
   }
 
   /// Tous les liens retrouvés sur ce téléphone (club → lien).
@@ -90,45 +92,41 @@ class ClubLinks {
     await _load();
     _links![clubId] = link;
     _miss.remove(clubId);
-    _ptMiss.remove(clubId);
+    _siteMiss.remove(clubId);
     await _save();
   }
 
-  // ── Recherche des clubs de la carte sur Playtomic (onglet Playtomic) ───────────────────────────────────────────
+  // ── Lien « Réserver » lu sur le site du club ─────────────────────────────────────────────────────────────────
 
-  static const _ptRetry = Duration(days: 7);
-  static const _ptPause = Duration(hours: 24);
+  static const _siteRetry = Duration(days: 30);
 
-  /// Playtomic a refusé une recherche (403/429) il y a moins de 24 h : on ne lui demande plus rien d'ici là.
-  Future<bool> playtomicPaused() async {
-    await _load();
-    return DateTime.now().millisecondsSinceEpoch - _ptBlocked < _ptPause.inMilliseconds;
-  }
-
-  Future<void> playtomicBlocked() async {
-    await _load();
-    _ptBlocked = DateTime.now().millisecondsSinceEpoch;
-    await _save();
-  }
-
-  /// Ce club peut-il être cherché sur Playtomic ? Pas s'il est déjà relié, ni s'il n'y a pas été trouvé cette semaine.
-  Future<bool> playtomicToSearch(String clubId) async {
+  /// Le site de ce club est-il à lire ? Pas s'il est déjà relié, ni si son site a été lu sans lien ce mois-ci.
+  Future<bool> siteToCheck(String clubId) async {
     await _load();
     if (_links!.containsKey(clubId)) return false;
-    final last = _ptMiss[clubId];
-    return last == null || DateTime.now().millisecondsSinceEpoch - last >= _ptRetry.inMilliseconds;
+    final last = _siteMiss[clubId];
+    return last == null || DateTime.now().millisecondsSinceEpoch - last >= _siteRetry.inMilliseconds;
   }
 
-  Future<void> playtomicMiss(String clubId) async {
-    await _load();
-    _ptMiss[clubId] = DateTime.now().millisecondsSinceEpoch;
-    await _save();
-  }
-
-  /// Les clubs Playtomic écartés pour ce club (homonymes à l'étranger).
-  Future<Set<String>> rejectedFor(String clubId) async {
-    await _load();
-    return (_rejected[clubId] ?? const []).toSet();
+  /// Le lien Playtomic ou Anybuddy du site d'un club (bouton « Réserver »), gardé ; un site sans lien n'est relu
+  /// qu'après un mois. Un site injoignable n'est pas noté (on réessaiera).
+  Future<ClubLink?> fromClubSite(String clubId, Iterable<String> websites) async {
+    if (!await siteToCheck(clubId)) return _links![clubId];
+    var read = false;
+    for (final w in websites.toSet()) {
+      final r = await ClubSiteLinks.find(w);
+      if (r.read) read = true;
+      final l = r.link;
+      if (l != null && !(_rejected[clubId] ?? const []).contains(l.key)) {
+        await set(clubId, l);
+        return l;
+      }
+    }
+    if (read) {
+      _siteMiss[clubId] = DateTime.now().millisecondsSinceEpoch;
+      await _save();
+    }
+    return null;
   }
 
   /// Lien faux (club homonyme à l'étranger, repéré à la monnaie des prix) : retiré et plus jamais proposé.
@@ -139,9 +137,10 @@ class ClubLinks {
     await _save();
   }
 
-  /// Le lien d'un club : déjà connu ; sinon le site du club quand il mène à sa page Playtomic ou Anybuddy (site
-  /// d'OpenStreetMap, ou de Google Maps si la fiche Google du club vient d'être lue) ; sinon le lien donné par les
-  /// joueurs ; sinon Anybuddy (liste publique), sinon une recherche sur Playtomic. Un club introuvable n'est recherché à nouveau qu'après une semaine.
+  /// Le lien d'un club : déjà connu ; sinon l'adresse du site du club quand elle mène à sa page Playtomic ou Anybuddy
+  /// (site d'OpenStreetMap, ou de Google Maps si la fiche Google du club vient d'être lue) ; sinon le lien donné par
+  /// les joueurs ; sinon Anybuddy (liste publique) ; sinon le bouton « Réserver » du site du club. Un club sans lien
+  /// n'est recherché à nouveau qu'après une semaine. Rien n'est demandé à Playtomic.
   Future<ClubLink?> resolve(ZoneClub club) async {
     await _load();
     final known = _links![club.id];
@@ -174,33 +173,41 @@ class ClubLinks {
       await set(club.id, l);
       return l;
     }
-    if (await playtomicPaused()) return null; // Playtomic a refusé récemment : pas de conclusion, on réessaiera
-    try {
-      final p = await PlaytomicApi.match(club, rejected: (_rejected[club.id] ?? const []).toSet());
-      if (p != null) {
-        final l = ClubLink(BookingProvider.playtomic, p.id, p.slug);
-        await set(club.id, l);
-        return l;
-      }
-    } on ProviderBlocked {
-      await playtomicBlocked();
-      return null; // pas de conclusion : on réessaiera
+    if (club.website.isNotEmpty) {
+      final l = await fromClubSite(club.id, [club.website]);
+      if (l != null) return l;
     }
     _miss[club.id] = DateTime.now().millisecondsSinceEpoch;
     await _save();
     return null;
   }
 
-  /// Lien lu dans l'adresse du site d'un club : `anybuddyapp.com/fr/club/<slug>`, ou
-  /// `playtomic.io/<slug>/<identifiant>` (Playtomic a besoin des deux).
+  static const _uuid = r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+  static final _anybuddyRe = RegExp(r'anybuddyapp\.com/(?:[a-z]{2}/)?club/([a-z0-9][a-z0-9-]{1,120})');
+  static final _playtomicFullRe = RegExp('playtomic\\.(?:io|com)/(?:clubs/)?([a-z0-9][a-z0-9-]{1,120})/($_uuid)');
+  static final _playtomicIdRe = RegExp('playtomic\\.(?:io|com)/(?:clubs|tenant|tenants|t)/($_uuid)');
+  static final _playtomicSlugRe = RegExp(r'playtomic\.com/clubs/([a-z0-9][a-z0-9-]{1,120})');
+
+  /// Lien lu dans une adresse (site d'un club, lien de réservation, lien donné par un joueur) :
+  ///   - `anybuddyapp.com/fr/club/<slug>` ;
+  ///   - `playtomic.io/<slug>/<identifiant>` (lien de partage de Playtomic : tout ce qu'il faut) ;
+  ///   - `playtomic.io/clubs/<identifiant>` (identifiant seul : créneaux lisibles, la page s'ouvre par lui) ;
+  ///   - `playtomic.com/clubs/<slug>` (page du club seule : le club est sur Playtomic, ses créneaux s'y voient).
   static ClubLink? fromWebsite(String url) {
-    final u = url.trim().toLowerCase();
+    final u = url.trim().toLowerCase().replaceAll(r'\/', '/');
     if (u.isEmpty) return null;
-    final any = RegExp(r'anybuddyapp\.com/(?:[a-z]{2}/)?club/([a-z0-9][a-z0-9-]{1,120})').firstMatch(u);
+    final any = _anybuddyRe.firstMatch(u);
     if (any != null) return ClubLink(BookingProvider.anybuddy, any.group(1)!, any.group(1)!);
-    final pt = RegExp(r'playtomic\.(?:io|com)/(?:clubs/)?([a-z0-9][a-z0-9-]{1,120})/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})')
-        .firstMatch(u);
-    if (pt != null) return ClubLink(BookingProvider.playtomic, pt.group(2)!, pt.group(1)!);
+    final id = _playtomicIdRe.firstMatch(u);
+    if (id != null) return ClubLink(BookingProvider.playtomic, id.group(1)!, id.group(1)!);
+    final pt = _playtomicFullRe.firstMatch(u);
+    if (pt != null && !PlaytomicApi.isTenantId(pt.group(1)!)) {
+      return ClubLink(BookingProvider.playtomic, pt.group(2)!, pt.group(1)!);
+    }
+    final slug = _playtomicSlugRe.firstMatch(u);
+    if (slug != null && !PlaytomicApi.isTenantId(slug.group(1)!)) {
+      return ClubLink(BookingProvider.playtomic, '', slug.group(1)!);
+    }
     return null;
   }
 
@@ -208,6 +215,9 @@ class ClubLinks {
   Future<List<BookingSlot>> slots(ZoneClub club, ClubLink link, DateTime day) async {
     switch (link.provider) {
       case BookingProvider.playtomic:
+        if (link.pageOnly) {
+          throw const ProviderUnavailable('Ce club réserve sur Playtomic : ses créneaux s\'affichent sur sa page Playtomic.');
+        }
         final read = await PlaytomicApi.slots(link.key, day);
         if (read.any((s) => !club.expectedCurrencies.contains(s.currency))) {
           await reject(club.id, link);

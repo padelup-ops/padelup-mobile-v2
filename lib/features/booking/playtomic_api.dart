@@ -1,41 +1,15 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 
-import '../zone/zone_clubs.dart';
 import 'booking_models.dart';
 import 'page_fetcher.dart';
 
-/// Un club sur Playtomic.
-class PlaytomicClub {
-  final String id; // identifiant (tenant), le même que pour les disponibilités
-  final String name;
-  final String slug; // page playtomic.com/clubs/<slug>
-  final String countryCode;
-  final String street;
-  final String postalCode;
-  final String city;
-  final double? lat;
-  final double? lng;
-
-  const PlaytomicClub({
-    required this.id,
-    required this.name,
-    required this.slug,
-    this.countryCode = '',
-    this.street = '',
-    this.postalCode = '',
-    this.city = '',
-    this.lat,
-    this.lng,
-  });
-}
-
 /// Playtomic par son site web (playtomic.com) : leur API mobile est réservée à leur propre app.
 /// - disponibilités : playtomic.com/api/clubs/availability (heures en UTC) ;
-/// - recherche de clubs : playtomic.com/search (réponse Next.js « RSC ») ;
 /// - paiement d'un créneau précis : app.playtomic.com/payments (le joueur valide lui-même).
+/// Pas de recherche de clubs : la page de recherche du site n'a pas les résultats (le navigateur les charge ensuite).
+/// Un club est relié par son site, par les joueurs ou par l'équipe PadelUp (voir ClubLinks).
 class PlaytomicApi {
   static const site = 'https://playtomic.com';
 
@@ -120,208 +94,16 @@ class PlaytomicApi {
     return (amount, currency);
   }
 
-  // ── Recherche d'un club ────────────────────────────────────────────────────
-
-  /// [quick] : une seule forme de la recherche (le nom tel quel), pour vérifier beaucoup de clubs sans insister.
-  static Future<List<PlaytomicClub>> search(String query, {bool quick = false}) async {
-    final q = query.trim();
-    if (q.isEmpty) return const [];
-    final found = <PlaytomicClub>[];
-    for (final variant in [q, if (!quick) '$q france']) {
-      for (final rsc in [true, false]) {
-        final uri = Uri.parse('$site/search').replace(queryParameters: {'q': variant, if (rsc) '_rsc': 'padelup'});
-        try {
-          final r = await http.get(uri, headers: _headers(rsc: rsc)).timeout(const Duration(seconds: 20));
-          if (r.statusCode == 403 || r.statusCode == 429) throw const ProviderBlocked(BookingProvider.playtomic);
-          if (r.statusCode != 200) continue;
-          for (final c in parseClubs(utf8.decode(r.bodyBytes))) {
-            if (!found.any((f) => f.id == c.id)) found.add(c);
-          }
-          if (found.isNotEmpty) break;
-        } on ProviderBlocked {
-          rethrow;
-        } catch (_) {}
-      }
-      if (found.length >= 3) break;
-    }
-    return found;
-  }
-
-  /// Le club Playtomic d'un club de la carte : nom proche (comparaison stricte), même pays et même endroit s'ils sont
-  /// connus. [quick] : une seule recherche (le nom), voir [search].
-  static Future<PlaytomicClub?> match(ZoneClub club, {Set<String> rejected = const {}, bool quick = false}) async {
-    if (club.name.isEmpty) return null;
-    final queries = quick ? [club.name] : [club.name, '${club.name} ${club.city}'.trim()];
-    for (final q in queries.toSet()) {
-      final r = pick(club, await search(q, quick: quick), rejected: rejected);
-      if (r != null) return r;
-    }
-    return null;
-  }
-
-  /// Parmi des clubs Playtomic, celui d'un club de la carte. [sure] : seulement si l'endroit est confirmé (même code
-  /// postal ou moins de 1,5 km), pour relier un club avec les résultats de la recherche d'un autre.
-  static PlaytomicClub? pick(
-    ZoneClub club,
-    Iterable<PlaytomicClub> results, {
-    Set<String> rejected = const {},
-    bool sure = false,
-  }) {
-    for (final r in results) {
-      if (rejected.contains(r.id)) continue;
-      if (!ClubNames.similar(r.name, club.name)) continue;
-      if (club.country.isNotEmpty && r.countryCode.isNotEmpty && r.countryCode != club.country) continue;
-      final place = samePlace(club, r);
-      if (place == false || (sure && place != true)) continue;
-      return r;
-    }
-    return null;
-  }
-
-  /// Même endroit ? true : même code postal, ou moins de 1,5 km ; false : plus de 5 km, ou autre code postal (sauf
-  /// si les noms ont exactement les mêmes mots) ; null : on ne sait pas. « Urban Padel Lille » n'est pas « Urban
-  /// Padel Roubaix ».
-  static bool? samePlace(ZoneClub club, PlaytomicClub r) {
-    if (r.lat != null && r.lng != null && (club.latitude != 0 || club.longitude != 0)) {
-      final km = distanceKm(club.latitude, club.longitude, r.lat!, r.lng!);
-      if (km <= 1.5) return true;
-      if (km > 5) return false;
-    }
-    final a = club.postcode.replaceAll(' ', ''), b = r.postalCode.replaceAll(' ', '');
-    if (a.isEmpty || b.isEmpty) return null;
-    if (a == b) return true;
-    final wa = ClubNames.words(club.name).toSet(), wb = ClubNames.words(r.name).toSet();
-    return wa.isNotEmpty && wa.length == wb.length && wa.containsAll(wb) ? null : false;
-  }
-
-  static double distanceKm(double lat1, double lng1, double lat2, double lng2) {
-    const r = 6371.0;
-    double rad(double d) => d * math.pi / 180;
-    final dLat = rad(lat2 - lat1), dLng = rad(lng2 - lng1);
-    final h = math.pow(math.sin(dLat / 2), 2) + math.cos(rad(lat1)) * math.cos(rad(lat2)) * math.pow(math.sin(dLng / 2), 2);
-    return 2 * r * math.asin(math.sqrt(h));
-  }
-
-  /// Les clubs d'une réponse de recherche, quelle que soit sa forme (RSC, HTML échappé, autre clé que « clubs »).
-  static List<PlaytomicClub> parseClubs(String payload) {
-    var text = payload;
-    var clubs = _clubsArrays(text);
-    if (clubs.isEmpty && text.contains(r'\"slug\"')) {
-      text = text.replaceAll(r'\"', '"');
-      clubs = _clubsArrays(text);
-    }
-    if (clubs.isEmpty) clubs = _objectsAroundSlugs(text);
-    return clubs;
-  }
-
-  static final _uuid = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
-
-  static PlaytomicClub? _club(Map o) {
-    final id = (o['id'] ?? o['tenant_id'] ?? '').toString();
-    final name = (o['name'] ?? o['tenant_name'] ?? '').toString().trim();
-    final slug = o['slug'];
-    if (slug is! String || slug.isEmpty || name.isEmpty || !_uuid.hasMatch(id)) return null;
-    final addr = o['address'] is Map ? o['address'] as Map : const {};
-    final at = addr['coordinate'] is Map ? addr['coordinate'] as Map : (o['coordinate'] is Map ? o['coordinate'] as Map : const {});
-    double? num_(dynamic v) => v is num ? v.toDouble() : double.tryParse('${v ?? ''}');
-    final lat = num_(at['lat'] ?? at['latitude']), lng = num_(at['lon'] ?? at['lng'] ?? at['longitude']);
-    final located = lat != null && lng != null && lat.abs() <= 90 && lng.abs() <= 180 && (lat != 0 || lng != 0);
-    return PlaytomicClub(
-      id: id.toLowerCase(),
-      name: name,
-      slug: slug,
-      countryCode: (o['country_code'] ?? addr['country_code'] ?? '').toString().toUpperCase(),
-      street: (addr['street'] ?? '').toString(),
-      postalCode: (addr['postal_code'] ?? '').toString(),
-      city: (addr['city'] ?? '').toString(),
-      lat: located ? lat : null,
-      lng: located ? lng : null,
-    );
-  }
-
-  static List<PlaytomicClub> _clubsArrays(String payload) {
-    final found = <PlaytomicClub>[];
-    var i = payload.indexOf('"clubs":');
-    while (i >= 0) {
-      var j = i + 8;
-      while (j < payload.length && (payload[j] == ' ' || payload[j] == '\n')) {
-        j++;
-      }
-      if (j < payload.length && payload[j] == '[') {
-        final end = _closing(payload, j);
-        if (end != null) {
-          try {
-            final list = jsonDecode(payload.substring(j, end + 1));
-            if (list is List) {
-              for (final o in list.whereType<Map>()) {
-                final c = _club(o);
-                if (c != null && !found.any((f) => f.id == c.id)) found.add(c);
-              }
-            }
-          } catch (_) {}
-        }
-      }
-      i = payload.indexOf('"clubs":', i + 8);
-    }
-    return found;
-  }
-
-  static List<PlaytomicClub> _objectsAroundSlugs(String payload) {
-    final found = <PlaytomicClub>[];
-    var i = payload.indexOf('"slug":"');
-    var checked = 0;
-    while (i >= 0 && checked < 400) {
-      checked++;
-      var start = i, tries = 0;
-      while (start > 0 && i - start < 1500 && tries < 6) {
-        start--;
-        if (payload[start] != '{') continue;
-        tries++;
-        final end = _closing(payload, start);
-        if (end != null && end > i) {
-          try {
-            final o = jsonDecode(payload.substring(start, end + 1));
-            if (o is Map) {
-              final c = _club(o);
-              if (c != null && !found.any((f) => f.id == c.id)) found.add(c);
-            }
-          } catch (_) {}
-          break;
-        }
-      }
-      i = payload.indexOf('"slug":"', i + 8);
-    }
-    return found;
-  }
-
-  static int? _closing(String s, int start) {
-    final open = s[start], close = open == '[' ? ']' : '}';
-    var depth = 0;
-    var inString = false;
-    for (var i = start; i < s.length; i++) {
-      final ch = s[i];
-      if (inString) {
-        if (ch == r'\') {
-          i++;
-        } else if (ch == '"') {
-          inString = false;
-        }
-      } else if (ch == '"') {
-        inString = true;
-      } else if (ch == open) {
-        depth++;
-      } else if (ch == close) {
-        depth--;
-        if (depth == 0) return i;
-      }
-    }
-    return null;
-  }
-
   // ── Pages ──────────────────────────────────────────────────────────────────
 
-  /// La page du club à une date.
-  static String clubUrl(String slug, DateTime day) => '$site/clubs/$slug?sport=PADEL&date=${_dayKey(day)}';
+  /// La page du club à une date. Club connu seulement par son identifiant : `playtomic.io/clubs/<identifiant>` mène à
+  /// sa page.
+  static String clubUrl(String slug, DateTime day) => isTenantId(slug)
+      ? 'https://playtomic.io/clubs/$slug?sport=PADEL&date=${_dayKey(day)}'
+      : '$site/clubs/$slug?sport=PADEL&date=${_dayKey(day)}';
+
+  static final _tenantId = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+  static bool isTenantId(String s) => _tenantId.hasMatch(s.toLowerCase());
 
   /// La page de paiement d'un créneau précis, comme le bouton « Réserver » du site : rien à cliquer.
   static String paymentUrl(BookingSlot s) {

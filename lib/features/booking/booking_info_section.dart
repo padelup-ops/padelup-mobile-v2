@@ -239,9 +239,12 @@ class _BookingInfoSheetState extends State<_BookingInfoSheet> {
     if (!mounted) return;
     Navigator.of(context).pop(link != null);
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(link != null
-          ? 'Merci ! Club relié à ${link.provider.label} : créneaux et réservation auto disponibles.'
-          : 'Merci ! Ton info aidera les autres joueurs.'),
+      content: Text(link == null
+          ? 'Merci ! Ton info aidera les autres joueurs.'
+          : link.pageOnly
+              ? 'Merci ! Club indiqué sur Playtomic. Pour ses créneaux ici, il faut le lien de partage du club '
+                  '(Playtomic : Partager → copier le lien).'
+              : 'Merci ! Club relié à ${link.provider.label} : créneaux et réservation auto disponibles.'),
       backgroundColor: AppColors.secondary,
     ));
   }

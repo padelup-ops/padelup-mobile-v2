@@ -52,14 +52,6 @@ void main() {
       expect(url.queryParameters['duration'], '90');
       expect(url.queryParameters['resource_id'], 'court-9');
     });
-
-    test('recherche : clubs dans une réponse RSC échappée', () {
-      const payload = r'1:["$","div",null,{"data":"{\"clubs\":[{\"id\":\"2ea46d91-f7ed-4e4a-aa5c-392ee5995ad9\",\"name\":\"PadelBreak Bondues\",\"slug\":\"padelbreak-bondues\",\"address\":{\"country_code\":\"fr\",\"street\":\"1 rue\",\"postal_code\":\"59910\"}}]}"}]';
-      final clubs = PlaytomicApi.parseClubs(payload);
-      expect(clubs.length, 1);
-      expect(clubs.first.slug, 'padelbreak-bondues');
-      expect(clubs.first.countryCode, 'FR');
-    });
   });
 
   group('Anybuddy', () {

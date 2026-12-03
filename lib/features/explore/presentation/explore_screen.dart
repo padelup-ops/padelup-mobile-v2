@@ -77,62 +77,62 @@ class _ExploreScreenState extends State<ExploreScreen> {
     });
   }
 
-  /// Onglet Playtomic : clubs de la carte déjà cherchés sur Playtomic pendant cette visite.
-  final Set<String> _playtomicChecked = {};
-  bool _playtomicScanning = false;
-  int _playtomicDone = 0, _playtomicTotal = 0;
-  bool _playtomicBlocked = false;
+  /// Onglets Playtomic / Anybuddy : clubs de la carte dont le site a déjà été lu pendant cette visite.
+  final Set<String> _sitesChecked = {};
+  bool _sitesScanning = false;
+  int _sitesDone = 0, _sitesTotal = 0;
 
-  /// Les clubs de la carte encore inconnus sont cherchés sur Playtomic par leur nom (voir PlaytomicScan).
-  void _scanPlaytomic() {
-    if (_playtomicScanning || _platformsBusy || !mounted || _currentFilter != BookingProvider.playtomic.name) return;
-    final todo = _allClubsList
-        .where((c) => _platforms.containsKey(c.id) && _platforms[c.id] == null && !_playtomicChecked.contains(c.id))
-        .toList();
+  /// Clubs de la carte encore inconnus dont le site peut mener à Playtomic ou Anybuddy.
+  List<ClubModel> get _sitesToRead => _allClubsList
+      .where((c) =>
+          _platforms.containsKey(c.id) &&
+          _platforms[c.id] == null &&
+          !_sitesChecked.contains(c.id) &&
+          ClubSiteScan.websitesOf(c).isNotEmpty)
+      .toList();
+
+  /// Lit le site des clubs encore inconnus (bouton « Réserver » vers Playtomic ou Anybuddy, voir ClubSiteScan).
+  void _scanSites() {
+    if (_sitesScanning || _platformsBusy || !mounted || _platformFilter(_currentFilter) == null) return;
+    final todo = _sitesToRead;
     if (todo.isEmpty) return;
     setState(() {
-      _playtomicScanning = true;
-      _playtomicDone = 0;
-      _playtomicTotal = todo.length;
+      _sitesScanning = true;
+      _sitesDone = 0;
+      _sitesTotal = todo.length;
     });
-    PlaytomicScan.run(
+    ClubSiteScan.run(
       todo,
       nearLat: _mapCenter.latitude,
       nearLng: _mapCenter.longitude,
-      stop: () => !mounted || _currentFilter != BookingProvider.playtomic.name,
-      onFound: (id) {
-        if (mounted) setState(() => _platforms[id] = BookingProvider.playtomic);
+      stop: () => !mounted || _platformFilter(_currentFilter) == null,
+      onFound: (id, provider) {
+        if (mounted) setState(() => _platforms[id] = provider);
       },
       onChecked: (id) {
-        _playtomicChecked.add(id);
-        if (mounted) setState(() => _playtomicDone++);
+        _sitesChecked.add(id);
+        if (mounted) setState(() => _sitesDone++);
       },
     ).then((end) {
       if (!mounted) return;
       setState(() {
-        _playtomicScanning = false;
-        _playtomicBlocked = end == PlaytomicScanEnd.blocked;
+        _sitesScanning = false;
         // Passage terminé : les clubs restants (au-delà du maximum) attendront la prochaine visite.
-        if (end == PlaytomicScanEnd.done) _playtomicChecked.addAll(todo.map((c) => c.id));
+        if (end == SiteScanEnd.done) _sitesChecked.addAll(todo.map((c) => c.id));
       });
     }, onError: (_) {
-      if (mounted) setState(() => _playtomicScanning = false);
+      if (mounted) setState(() => _sitesScanning = false);
     });
   }
 
-  String _platformBanner(BookingProvider platform) {
+  String _platformBanner(BookingProvider platform, int shown) {
     if (_platformsBusy) return 'Je cherche les clubs ${platform.label} de la carte…';
-    if (platform != BookingProvider.playtomic) {
-      return 'Clubs de la liste publique Anybuddy, et ceux reliés par leur site ou les joueurs.';
-    }
-    if (_playtomicScanning) {
-      return 'Je cherche les clubs de la carte sur Playtomic… ($_playtomicDone/$_playtomicTotal)';
-    }
-    if (_playtomicBlocked) {
-      return 'Playtomic ne répond plus aux recherches pour le moment : nouvel essai demain. '
-          'Les clubs déjà trouvés restent affichés.';
-    }
-    return 'Clubs de la carte trouvés sur Playtomic. Un club absent est revérifié chaque semaine.';
+    if (_sitesScanning) return 'Je regarde le site des clubs de la carte… ($_sitesDone/$_sitesTotal)';
+    final how = platform == BookingProvider.playtomic
+        ? 'Clubs dont le site, un joueur ou l\'équipe PadelUp indique Playtomic.'
+        : 'Clubs de la liste publique Anybuddy, et ceux reliés par leur site ou les joueurs.';
+    if (shown > 0) return how;
+    return '$how Aucun ici pour l\'instant : sur la fiche d\'un club, « Comment réserver ici ? » permet de l\'ajouter.';
   }
 
   // Debounce timer for camera movements
@@ -384,12 +384,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final platform = _platformFilter(_currentFilter);
     if (platform != null && !_platformsBusy && _allClubsList.any((c) => !_platforms.containsKey(c.id))) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _ensurePlatforms());
-    } else if (platform == BookingProvider.playtomic &&
-        !_platformsBusy &&
-        !_playtomicScanning &&
-        !_playtomicBlocked &&
-        _allClubsList.any((c) => _platforms.containsKey(c.id) && _platforms[c.id] == null && !_playtomicChecked.contains(c.id))) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _scanPlaytomic());
+    } else if (platform != null && !_platformsBusy && !_sitesScanning && _sitesToRead.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scanSites());
     }
     final filteredClubs = _filteredClubs;
     // Height covered at the bottom: the dashboard's floating nav bar (reported
@@ -471,7 +467,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ),
                       child: Row(
                         children: [
-                          if (_platformsBusy || (platform == BookingProvider.playtomic && _playtomicScanning)) ...[
+                          if (_platformsBusy || _sitesScanning) ...[
                             const SizedBox(
                               width: 12,
                               height: 12,
@@ -481,7 +477,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           ],
                           Expanded(
                             child: Text(
-                              _platformBanner(platform),
+                              _platformBanner(platform, filteredClubs.length),
                               style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
                             ),
                           ),
@@ -961,50 +957,44 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
   /// Recherche à laquelle correspond [_clubs] (pendant la frappe, les clubs affichés sont filtrés sur place).
   String? _loadedQuery;
 
-  /// Onglet Playtomic : recherche en cours sur Playtomic des clubs encore inconnus (voir PlaytomicScan).
-  bool _ptScanning = false;
-  bool _ptBlocked = false;
-  int _ptDone = 0, _ptTotal = 0, _ptRun = 0;
+  /// Onglets Playtomic / Anybuddy : lecture en cours du site des clubs encore inconnus (voir ClubSiteScan).
+  bool _sitesScanning = false;
+  int _sitesDone = 0, _sitesTotal = 0, _sitesRun = 0;
 
-  void _scanPlaytomic(List<ClubModel> clubs, String search) {
-    if (clubs.isEmpty) return;
-    final run = ++_ptRun;
+  static BookingProvider? _platformOf(String key) => BookingProvider.values.where((p) => p.name == key).firstOrNull;
+
+  void _scanSites(List<ClubModel> clubs, String search, BookingProvider platform) {
+    final todo = clubs.where((c) => ClubSiteScan.websitesOf(c).isNotEmpty).toList();
+    if (todo.isEmpty) return;
+    final run = ++_sitesRun;
     bool stale() =>
-        !mounted ||
-        run != _ptRun ||
-        _selectedFilter != BookingProvider.playtomic.name ||
-        _searchController.text.trim() != search;
+        !mounted || run != _sitesRun || _selectedFilter != platform.name || _searchController.text.trim() != search;
     setState(() {
-      _ptScanning = true;
-      _ptBlocked = false;
-      _ptDone = 0;
-      _ptTotal = clubs.length;
+      _sitesScanning = true;
+      _sitesDone = 0;
+      _sitesTotal = todo.length;
     });
-    PlaytomicScan.run(
-      clubs,
+    ClubSiteScan.run(
+      todo,
       nearLat: widget.me?.lat,
       nearLng: widget.me?.lng,
       max: 25,
       stop: stale,
-      onFound: (id) {
-        if (stale()) return;
-        final club = clubs.firstWhere((c) => c.id == id);
+      onFound: (id, provider) {
+        if (stale() || provider != platform) return;
+        final club = todo.firstWhere((c) => c.id == id);
         setState(() {
           if (!_clubs.any((c) => c.id == id)) _clubs = [..._clubs, club];
           _totalCount = _clubs.length;
         });
       },
       onChecked: (_) {
-        if (!stale()) setState(() => _ptDone++);
+        if (!stale()) setState(() => _sitesDone++);
       },
-    ).then((end) {
-      if (!mounted || run != _ptRun) return;
-      setState(() {
-        _ptScanning = false;
-        _ptBlocked = end == PlaytomicScanEnd.blocked;
-      });
+    ).then((_) {
+      if (mounted && run == _sitesRun) setState(() => _sitesScanning = false);
     }, onError: (_) {
-      if (mounted && run == _ptRun) setState(() => _ptScanning = false);
+      if (mounted && run == _sitesRun) setState(() => _sitesScanning = false);
     });
   }
 
@@ -1050,9 +1040,8 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
     setState(() {
       _isLoading = true;
       _currentPage = 1;
-      _ptRun++; // une recherche Playtomic en cours s'arrête
-      _ptScanning = false;
-      _ptBlocked = false;
+      _sitesRun++; // une lecture des sites en cours s'arrête
+      _sitesScanning = false;
     });
 
     if (_selectedFilter == 'favorites') {
@@ -1081,8 +1070,8 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
       if (all.isEmpty && search.isEmpty && (filter == 'all' || platform != null)) all = widget.allClubs;
       var unknown = const <ClubModel>[];
       if (platform != null) {
-        // Onglets Playtomic / Anybuddy : les clubs reliés à la plateforme (voir ClubPlatforms) ; pour Playtomic, les
-        // autres sont ensuite cherchés sur Playtomic par leur nom.
+        // Onglets Playtomic / Anybuddy : les clubs reliés à la plateforme (voir ClubPlatforms) ; le site des autres
+        // est ensuite lu (bouton « Réserver »).
         final found = await ClubPlatforms.forClubs(all);
         unknown = all.where((c) => found[c.id] == null).toList();
         all = all.where((c) => found[c.id] == platform).toList();
@@ -1095,7 +1084,7 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
         _totalCount = all.length;
         _isLoading = false;
       });
-      if (platform == BookingProvider.playtomic) _scanPlaytomic(unknown, search);
+      if (platform != null) _scanSites(unknown, search, platform);
     } catch (e) {
       if (stale()) return;
       setState(() {
@@ -1325,24 +1314,20 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
                 ),
               ),
 
-              if (_selectedFilter == BookingProvider.playtomic.name && !_isLoading && (_ptScanning || _ptBlocked))
+              if (_sitesScanning && !_isLoading && _platformOf(_selectedFilter) != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(24, 4, 24, 0),
                   child: Row(
                     children: [
-                      if (_ptScanning) ...[
-                        const SizedBox(
-                          width: 12,
-                          height: 12,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryBlue),
-                        ),
-                        const SizedBox(width: 8),
-                      ],
+                      const SizedBox(
+                        width: 12,
+                        height: 12,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primaryBlue),
+                      ),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          _ptScanning
-                              ? 'Je cherche ces clubs sur Playtomic… ($_ptDone/$_ptTotal)'
-                              : 'Playtomic ne répond plus aux recherches pour le moment : nouvel essai demain.',
+                          'Je regarde le site de ces clubs… ($_sitesDone/$_sitesTotal)',
                           style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary),
                         ),
                       ),
@@ -1372,14 +1357,26 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
                                 Text(
                                   _selectedFilter == 'favorites'
                                       ? 'Aucun club favori enregistré'
-                                      : _ptScanning && _selectedFilter == BookingProvider.playtomic.name
-                                          ? 'Recherche sur Playtomic en cours…'
+                                      : _sitesScanning && _platformOf(_selectedFilter) != null
+                                          ? 'Je regarde le site des clubs…'
                                           : 'Aucun club trouvé',
                                   style: AppTextStyles.bodyMedium.copyWith(
                                     color: AppColors.textSecondary,
                                     fontWeight: FontWeight.w500,
                                   ),
                                 ),
+                                if (!_sitesScanning && _platformOf(_selectedFilter) != null) ...[
+                                  const SizedBox(height: 6),
+                                  Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 32),
+                                    child: Text(
+                                      'Sur la fiche d\'un club, « Comment réserver ici ? » permet d\'indiquer qu\'il est sur '
+                                      '${_platformOf(_selectedFilter)!.label}.',
+                                      textAlign: TextAlign.center,
+                                      style: AppTextStyles.bodySmall.copyWith(color: AppColors.textTertiary),
+                                    ),
+                                  ),
+                                ],
                                 if (_selectedFilter == 'favorites') ...[
                                   const SizedBox(height: 6),
                                   Text(
