@@ -4,6 +4,7 @@ import 'package:geocoding/geocoding.dart' as geo;
 
 import '../../services/club_service.dart';
 import '../../shared/models/club_model.dart';
+import 'google_places.dart';
 import 'zone_clubs.dart';
 import 'zone_match.dart';
 
@@ -26,6 +27,7 @@ class NearbyClubs {
     bool? isPartner,
     double? minRating,
     bool withZone = true,
+    bool withGoogle = false,
   }) async {
     final q = search.trim();
     // La recherche par nom part tout de suite au serveur, pendant que le téléphone cherche le lieu (ville, code postal).
@@ -41,6 +43,9 @@ class NearbyClubs {
     );
     unawaited(byName.then((_) {}, onError: (_) {})); // une erreur arrive à Future.wait, jamais « non traitée »
     final place = q.isEmpty ? null : await NearbyClubs.place(q);
+    // Clubs que seul Google Maps connaît (service payant, par le serveur) : autour du lieu cherché, ou du joueur
+    // (avec le nom cherché). Pendant les requêtes au serveur PadelUp.
+    final google = withZone && withGoogle ? _google(q, place, me) : Future.value(0);
     final responses = await Future.wait([
       byName,
       if (place != null)
@@ -67,10 +72,23 @@ class NearbyClubs {
       }
     }
 
+    await google;
     final zone = withZone
-        ? await zoneClubs(search: q, server: server, me: me, place: place, maxDistanceKm: maxDistanceKm)
+        ? await zoneClubs(
+            search: q, server: server, me: me, place: place, maxDistanceKm: maxDistanceKm, withGoogle: withGoogle)
         : const <ClubModel>[];
     return sortByDistance([...server, ...zone], me: me, from: place);
+  }
+
+  static Future<int> _google(String q, LatLng2? place, LatLng2? me) async {
+    try {
+      if (place != null) return await GooglePlaces.discover(place.lat, place.lng, radiusKm: placeRadiusKm);
+      if (me == null) return 0;
+      if (q.isEmpty) return await GooglePlaces.discover(me.lat, me.lng, radiusKm: 15);
+      return q.length >= 3 ? await GooglePlaces.discover(me.lat, me.lng, radiusKm: 30, query: q) : 0;
+    } catch (_) {
+      return 0;
+    }
   }
 
   /// Clubs OpenStreetMap à ajouter aux clubs du serveur : ceux qui correspondent à la recherche (partout), ceux à moins
@@ -83,6 +101,7 @@ class NearbyClubs {
     LatLng2? place,
     double? maxDistanceKm,
     int max = 300,
+    bool withGoogle = false,
   }) async {
     try {
       await ZoneClubService.instance.load();
@@ -90,6 +109,7 @@ class NearbyClubs {
       final out = <ClubModel>[];
       final seen = <String>{};
       void add(ZoneClub z) {
+        if (z.fromGoogle && !withGoogle) return; // pas dans le choix du club d'un match (pas encore dans PadelUp)
         if (out.length >= max || !seen.add(z.id)) return;
         if (server.any((c) => ZoneClubService.duplicates(z, c))) return;
         final km = me == null ? 0.0 : ZoneClubService.distanceKm(me.lat, me.lng, z.latitude, z.longitude);
@@ -244,6 +264,7 @@ class NearbyClubs {
     if (!ZoneClub.isZoneId(club.id)) return club;
     final zone = ZoneClubService.instance.byId(club.id);
     if (zone == null) throw const ZoneMatchException('Club introuvable. Réessaie dans un instant.');
+    if (zone.fromGoogle) throw const ZoneMatchException(ZoneMatch.googleOnly);
     return ZoneMatch.register(zone);
   }
 

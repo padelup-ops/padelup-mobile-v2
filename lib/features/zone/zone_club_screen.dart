@@ -11,6 +11,7 @@ import '../../shared/widgets/custom_map.dart';
 import '../booking/zone_slots_section.dart';
 import '../matches/presentation/create_match_screen.dart';
 import '../weather/play_weather.dart';
+import 'google_place_section.dart';
 import 'zone_clubs.dart';
 import 'zone_match.dart';
 
@@ -46,6 +47,8 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
                 _buildFacts(),
                 _buildActions(),
                 _buildCreateMatch(),
+                // Avant les créneaux : ils se servent aussi du site du club lu chez Google.
+                GooglePlaceSection(club: club),
                 PlayWeatherSection(
                   latitude: club.latitude,
                   longitude: club.longitude,
@@ -191,6 +194,12 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
 
   /// Créer un match dans ce club : il est d'abord ajouté à PadelUp, puis l'écran de création s'ouvre avec ce club.
   Widget _buildCreateMatch() {
+    if (club.fromGoogle) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+        child: Text(ZoneMatch.googleOnly, style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+      );
+    }
     // Bouton masqué tant que le serveur n'a pas la route d'ajout des clubs OpenStreetMap.
     return FutureBuilder<bool>(
       future: _matchAvailable,

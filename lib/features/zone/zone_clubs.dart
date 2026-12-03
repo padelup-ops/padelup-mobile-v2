@@ -65,12 +65,24 @@ class ZoneClub {
   /// Club d'une source ouverte française, remplacé par le club OpenStreetMap du même lieu dès qu'OSM le connaît.
   bool get fromOpenDataFr => fromRecensement || fromSirene;
 
+  /// Club trouvé par Google Maps (`google/<identifiant du lieu>`) : gardé en mémoire le temps de la session
+  /// seulement (les conditions de Google interdisent de garder ses données), jamais dans le fichier embarqué.
+  bool get fromGoogle => osmId.startsWith('google/');
+
+  /// Identifiant Google du lieu, pour un club trouvé par Google Maps.
+  String get googlePlaceId => fromGoogle ? osmId.substring('google/'.length) : '';
+
+  /// Club remplacé par le club OpenStreetMap du même lieu dès qu'OSM le connaît.
+  bool get replaceableByOsm => fromOpenDataFr || fromGoogle;
+
   /// Mention de la source, sur la fiche du club.
   String get sourceNotice => fromRecensement
       ? 'Club repéré dans le Recensement des équipements sportifs (ministère des Sports, Licence Ouverte 2.0).'
       : fromSirene
           ? 'Club repéré dans le répertoire Sirene (INSEE, Licence Ouverte 2.0), à l\'adresse déclarée par l\'exploitant.'
-          : 'Club repéré sur OpenStreetMap (© contributeurs OpenStreetMap, ODbL).';
+          : fromGoogle
+              ? 'Club trouvé sur Google Maps.'
+              : 'Club repéré sur OpenStreetMap (© contributeurs OpenStreetMap, ODbL).';
 
   /// Les infos lues en direct sur OpenStreetMap complètent celles du fichier embarqué, sans effacer ce qui manque.
   /// [takeId] : le club lu en direct remplace celui-ci (club du recensement ou de Sirene que OSM connaît maintenant).
@@ -178,6 +190,29 @@ class ZoneClubService {
 
   ZoneClub? byId(String id) => _byId[id];
 
+  /// Ajoute des clubs trouvés ailleurs (Google Maps), en mémoire seulement : ceux qu'on connaît déjà (moins de 200 m,
+  /// ou même nom à moins d'1 km) sont ignorés. Répond le nombre de clubs ajoutés.
+  int addFound(Iterable<ZoneClub> found) {
+    var added = 0;
+    final list = List<ZoneClub>.of(_clubs);
+    for (final c in found) {
+      if (_byId.containsKey(c.id)) continue;
+      final name = _nameKey(c.name);
+      final known = list.any((x) {
+        final d = distanceKm(x.latitude, x.longitude, c.latitude, c.longitude);
+        return d < 0.2 || (d < 1 && name.isNotEmpty && _nameKey(x.name) == name);
+      });
+      if (known) continue;
+      list.add(c);
+      _byId[c.id] = c;
+      added++;
+    }
+    if (added > 0) _clubs = list;
+    return added;
+  }
+
+  static String _nameKey(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
   /// Zones déjà actualisées en direct (clé : carré d'environ 5 km), avec l'heure : au plus une fois toutes les 10 min.
   final Map<String, DateTime> _liveRefreshed = {};
   final Set<String> _refreshing = {};
@@ -203,7 +238,7 @@ class ZoneClubService {
           // Lieu que seuls le recensement ou Sirene connaissaient : le club OpenStreetMap le remplace, complété de ce
           // qui lui manque (même règle que pour le fichier embarqué).
           final twin = list.indexWhere(
-              (x) => x.fromOpenDataFr && distanceKm(x.latitude, x.longitude, c.latitude, c.longitude) < 0.3);
+              (x) => x.replaceableByOsm && distanceKm(x.latitude, x.longitude, c.latitude, c.longitude) < 0.3);
           if (twin >= 0) {
             final merged = list[twin].mergedWith(c, takeId: true);
             _byId.remove(list[twin].id);

@@ -104,7 +104,7 @@ Ce qui ne marche pas dans l'app de test, et c'est normal :
 flutter test test/nearby_clubs_test.dart test/club_real_data_test.dart test/zone_clubs_test.dart test/overpass_test.dart test/booking_test.dart test/auto_rule_test.dart test/release_and_split_test.dart test/season_weather_test.dart
 ```
 
-Les 40 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
+Les 45 tests de la branche passent. `test/widget_test.dart` (App smoke test) échoue déjà dans la 1.0.7 sans la branche : il
 n'a pas été modifié.
 
 ### Recherche et rapidité (carte « Explorer les Clubs », onglet Clubs, choix du club d'un match)
@@ -115,3 +115,19 @@ n'a pas été modifié.
 - La carte s'affiche dès que la position est connue, avec les clubs embarqués ; les clubs du serveur arrivent ensuite.
 - Position : réutilisée pendant 3 minutes et partagée entre les écrans, dernière position du téléphone si elle a
   moins de 10 minutes, sinon mesure à environ 100 m près (8 s au plus) ; l'adresse ne fait plus attendre.
+
+### Google Maps (service payant, par le serveur PadelUp)
+
+- **Clubs manquants** : sur la carte, dans l'onglet Clubs et dans la recherche, les clubs de padel que seul Google
+  Maps connaît (souvent les clubs privés réservables sur Playtomic ou Anybuddy) s'ajoutent aux autres, avec la mention
+  « Trouvé sur Google Maps ». Ils restent en mémoire le temps de la session : les conditions de Google interdisent de
+  garder ses données (seul l'identifiant du lieu est gardé sur le téléphone). On ne peut pas encore y créer de match.
+- **Fiche club** : « Sur Google Maps » avec les photos (et leurs auteurs), la note et le nombre d'avis Google, ouvert
+  maintenant, les horaires, et les liens qui manquent (téléphone, site, Google Maps). Quand le site du club mène à sa
+  page Playtomic ou Anybuddy, les créneaux s'en servent directement.
+- **Serveur** : `GET /api/places/google/` (clubs autour d'un point), `/api/places/google/<id>/` et `/match/` (fiche),
+  `/api/places/google/photo/` (photo). La clé `GOOGLE_PLACES_API_KEY` reste sur le serveur ; les appels facturés sont
+  comptés par jour et refusés au-delà de `GOOGLE_PLACES_DAILY_LIMIT` (2000 par défaut). Sans clé, l'app masque tout.
+- **Coût** (à vérifier sur la page des tarifs de Google) : une recherche de clubs est facturée au tarif Text Search
+  Pro, une fiche au tarif Place Details Enterprise, chaque photo affichée au tarif Place Photos ; la recherche de
+  l'identifiant d'un club est gratuite. Une même zone n'est redemandée qu'après 30 minutes, une fiche après 15.

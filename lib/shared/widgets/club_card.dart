@@ -271,7 +271,8 @@ class ClubCard extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                   )
                                 : Text(
-                                    'Tarif sur demande',
+                                    // Club trouvé par Google Maps : la source est citée (conditions de Google).
+                                    club.id.startsWith('osm:google/') ? 'Trouvé sur Google Maps' : 'Tarif sur demande',
                                     style: TextStyle(
                                       color: AppColors.textSecondary,
                                       fontSize: 12.5,

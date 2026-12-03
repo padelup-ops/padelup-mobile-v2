@@ -16,6 +16,7 @@ import '../../../services/saved_clubs_service.dart';
 import '../../../services/location_service.dart';
 import '../../../shared/utils/fuzzy_search_utils.dart';
 import '../../clubs/presentation/club_detail_screen.dart';
+import '../../zone/google_places.dart';
 import '../../zone/nearby_clubs.dart';
 import '../../zone/zone_clubs.dart';
 import '../../../shared/models/club_real_data.dart';
@@ -131,6 +132,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         });
       }
       unawaited(_refreshLiveClubs(center, maxDistanceKm));
+      unawaited(_discoverGoogleClubs(center, maxDistanceKm));
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -187,6 +189,25 @@ class _ExploreScreenState extends State<ExploreScreen> {
     setState(() {
       for (final club in zone) {
         _loadedClubsMap[club.id] = club;
+      }
+    });
+  }
+
+  /// Clubs que seul Google Maps connaît (service payant, par le serveur PadelUp) : ajoutés à la carte avec les autres.
+  /// Rien ne s'affiche de plus si Google n'est pas configuré sur le serveur.
+  Future<void> _discoverGoogleClubs(LatLng center, double maxDistanceKm) async {
+    final added = await GooglePlaces.discover(
+      center.latitude,
+      center.longitude,
+      radiusKm: math.min(maxDistanceKm, 25.0),
+    );
+    if (!mounted || added == 0) return;
+    final serverClubs = _loadedClubsMap.values.where((c) => !ZoneClub.isZoneId(c.id)).toList();
+    final zone = await _zoneClubsAround(center, serverClubs, maxDistanceKm);
+    if (!mounted) return;
+    setState(() {
+      for (final club in zone) {
+        _loadedClubsMap.putIfAbsent(club.id, () => club);
       }
     });
   }
@@ -870,6 +891,7 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
         isPartner: filter == 'partners' ? true : null,
         minRating: filter == 'top_rated' ? 4.0 : null,
         withZone: filter == 'all',
+        withGoogle: true,
       );
       if (all.isEmpty && search.isEmpty && filter == 'all') all = widget.allClubs;
       if (stale()) return; // une recherche plus récente est en cours

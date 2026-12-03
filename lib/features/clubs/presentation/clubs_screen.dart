@@ -103,6 +103,7 @@ class _ClubsScreenState extends State<ClubsScreen>
         isPartner: isPartner,
         minRating: minRating,
         withZone: withZone,
+        withGoogle: true,
       );
       if (!mounted) return;
       if (_searchController.text.trim() != search) {

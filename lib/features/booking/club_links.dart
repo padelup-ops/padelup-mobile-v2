@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../zone/google_places.dart';
 import '../zone/zone_clubs.dart';
 import 'anybuddy_api.dart';
 import 'booking_models.dart';
@@ -84,12 +85,22 @@ class ClubLinks {
     await _save();
   }
 
-  /// Le lien d'un club : déjà connu, sinon Anybuddy (liste publique), sinon une recherche sur Playtomic.
-  /// Un club introuvable n'est recherché à nouveau qu'après une semaine.
+  /// Le lien d'un club : déjà connu ; sinon le site du club quand il mène à sa page Playtomic ou Anybuddy (site
+  /// d'OpenStreetMap, ou de Google Maps si la fiche Google du club vient d'être lue) ; sinon Anybuddy (liste
+  /// publique), sinon une recherche sur Playtomic. Un club introuvable n'est recherché à nouveau qu'après une semaine.
   Future<ClubLink?> resolve(ZoneClub club) async {
     await _load();
     final known = _links![club.id];
     if (known != null) return known;
+    var fromSite = fromWebsite(club.website);
+    if (fromSite == null) {
+      final google = await GooglePlaces.pendingFor(club.id);
+      if (google != null) fromSite = fromWebsite(google.website);
+    }
+    if (fromSite != null && !(_rejected[club.id] ?? const []).contains(fromSite.key)) {
+      await set(club.id, fromSite);
+      return fromSite;
+    }
     final last = _miss[club.id];
     if (last != null && DateTime.now().millisecondsSinceEpoch - last < const Duration(days: 7).inMilliseconds) return null;
     final slug = await AnybuddyApi.match(club);
@@ -110,6 +121,19 @@ class ClubLinks {
     }
     _miss[club.id] = DateTime.now().millisecondsSinceEpoch;
     await _save();
+    return null;
+  }
+
+  /// Lien lu dans l'adresse du site d'un club : `anybuddyapp.com/fr/club/<slug>`, ou
+  /// `playtomic.io/<slug>/<identifiant>` (Playtomic a besoin des deux).
+  static ClubLink? fromWebsite(String url) {
+    final u = url.trim().toLowerCase();
+    if (u.isEmpty) return null;
+    final any = RegExp(r'anybuddyapp\.com/(?:[a-z]{2}/)?club/([a-z0-9][a-z0-9-]{1,120})').firstMatch(u);
+    if (any != null) return ClubLink(BookingProvider.anybuddy, any.group(1)!, any.group(1)!);
+    final pt = RegExp(r'playtomic\.(?:io|com)/(?:clubs/)?([a-z0-9][a-z0-9-]{1,120})/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})')
+        .firstMatch(u);
+    if (pt != null) return ClubLink(BookingProvider.playtomic, pt.group(2)!, pt.group(1)!);
     return null;
   }
 
