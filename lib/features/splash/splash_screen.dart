@@ -42,40 +42,39 @@ class _SplashScreenState extends State<SplashScreen>
       vsync: this,
     );
 
-    _fadeAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.easeIn,
-    ));
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeIn),
+    );
 
-    _scaleAnimation = Tween<double>(
-      begin: 0.8,
-      end: 1.0,
-    ).animate(CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.elasticOut,
-    ));
+    _scaleAnimation = Tween<double>(begin: 0.8, end: 1.0).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.elasticOut),
+    );
 
     _animationController.forward();
 
     // Initialize Video Player
-    _videoController = VideoPlayerController.asset('assets/videos/logo.mp4');
+    _videoController = VideoPlayerController.asset(
+      AppColors.isDark
+          ? 'assets/videos/logo_dark.mp4'
+          : 'assets/videos/logo.mp4',
+    );
     try {
-      _videoController.initialize().then((_) {
-        if (mounted) {
-          setState(() {
-            _isVideoInitialized = true;
+      _videoController
+          .initialize()
+          .then((_) {
+            if (mounted) {
+              setState(() {
+                _isVideoInitialized = true;
+              });
+              _videoController.addListener(_videoListener);
+              _videoController.play();
+              _videoController.setLooping(false);
+            }
+          })
+          .catchError((error) {
+            debugPrint('Video player initialization failed: $error');
+            _handleVideoFailure();
           });
-          _videoController.addListener(_videoListener);
-          _videoController.play();
-          _videoController.setLooping(false);
-        }
-      }).catchError((error) {
-        debugPrint('Video player initialization failed: $error');
-        _handleVideoFailure();
-      });
     } catch (e) {
       debugPrint('Video player synchronous initialization failed: $e');
       _handleVideoFailure();
@@ -89,7 +88,9 @@ class _SplashScreenState extends State<SplashScreen>
     // (where the user may copy something else, like a verification code).
     final isFreshInstall = !StorageService.isOnboardingComplete();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      DeepLinkService.instance.checkClipboardAfterInstall(isFreshInstall: isFreshInstall);
+      DeepLinkService.instance.checkClipboardAfterInstall(
+        isFreshInstall: isFreshInstall,
+      );
     });
 
     // Fallback safety timeout: ensure splash screen navigates after 6 seconds max if video hangs or fails
@@ -99,7 +100,9 @@ class _SplashScreenState extends State<SplashScreen>
           _isVideoPlaybackDone = true;
           _isAuthCheckDone = true;
           _isUpdateCheckDone = true;
-          _nextScreen ??= StorageService.isOnboardingComplete() ? const LoginScreen() : const OnboardingScreen();
+          _nextScreen ??= StorageService.isOnboardingComplete()
+              ? const LoginScreen()
+              : const OnboardingScreen();
           _attemptNavigation();
         }
       }
@@ -119,7 +122,7 @@ class _SplashScreenState extends State<SplashScreen>
     if (!mounted) return;
     final value = _videoController.value;
     // Check if the video has played completely to the end
-    if (value.isInitialized && 
+    if (value.isInitialized &&
         (!value.isPlaying || value.position >= value.duration) &&
         value.position > Duration.zero) {
       _videoController.removeListener(_videoListener);
@@ -170,11 +173,10 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   void _attemptNavigation() {
-    if (_isAuthCheckDone && 
-        _isVideoPlaybackDone && 
-        _isUpdateCheckDone && 
+    if (_isAuthCheckDone &&
+        _isVideoPlaybackDone &&
+        _isUpdateCheckDone &&
         !_isNavigationStarted) {
-      
       // 1. Force update takes absolute precedence - displays non-dismissible required update modal
       if (_updateCheckResult?.status == UpdateStatus.forceUpdate) {
         _isNavigationStarted = true;
@@ -192,9 +194,7 @@ class _SplashScreenState extends State<SplashScreen>
           onDismiss: () {
             if (mounted) {
               Navigator.of(context).pushReplacement(
-                MaterialPageRoute(
-                  builder: (context) => _nextScreen!,
-                ),
+                MaterialPageRoute(builder: (context) => _nextScreen!),
               );
             }
           },
@@ -204,11 +204,9 @@ class _SplashScreenState extends State<SplashScreen>
 
       // 3. Normal navigation if no updates are found
       _isNavigationStarted = true;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (context) => _nextScreen!,
-        ),
-      );
+      Navigator.of(
+        context,
+      ).pushReplacement(MaterialPageRoute(builder: (context) => _nextScreen!));
     }
   }
 
@@ -243,18 +241,16 @@ class _SplashScreenState extends State<SplashScreen>
                               child: AspectRatio(
                                 aspectRatio: _videoController.value.aspectRatio,
                                 child: Transform.scale(
-                                  scale: 1.02, // slightly scale to hide sub-pixel rendering artifact lines at the edge
+                                  scale:
+                                      1.02, // slightly scale to hide sub-pixel rendering artifact lines at the edge
                                   child: VideoPlayer(_videoController),
                                 ),
                               ),
                             ),
                           )
-                        : const SizedBox(
-                            width: 280,
-                            height: 120,
-                          ),
+                        : const SizedBox(width: 280, height: 120),
                     const SizedBox(height: 8),
-                    
+
                     Text(
                       'Trouver • Jouer • Connecter',
                       style: AppTextStyles.bodyMedium.copyWith(
