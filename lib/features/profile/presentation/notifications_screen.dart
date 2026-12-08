@@ -309,7 +309,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (notification.isMatchPlayerKicked) return AppColors.error;
     if (notification.isMatchEdited) return AppColors.primaryBlue;
     if (notification.isMatchDeleted) return AppColors.error;
-    if (notification.isPublicMatchCreated) return AppColors.secondary;
+    if (notification.isPublicMatchCreated) return AppColors.ink;
     if (notification.isMatchCancelled) return AppColors.error;
     if (notification.isFriendRequest) return AppColors.primaryBlue;
     if (notification.isFriendAccepted) return AppColors.success;
@@ -348,7 +348,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new, size: 20, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back_ios_new, size: 20, color: AppColors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
@@ -364,7 +364,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                   shape: BoxShape.circle,
                   border: Border.all(color: AppColors.cardBorder, width: 1.2),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.settings_outlined,
                   color: AppColors.textPrimary,
                   size: 20,
@@ -432,8 +432,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ],
       ),
       body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppColors.black),
+          ? Center(
+              child: CircularProgressIndicator(color: AppColors.ink),
             )
           : _error != null
               ? _buildErrorState()
@@ -498,7 +498,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         child: Text(
                           '$count',
                           style: TextStyle(
-                            color: isSelected ? AppColors.black : AppColors.textPrimary,
+                            color: isSelected ? AppColors.ink : AppColors.textPrimary,
                             fontWeight: FontWeight.w800,
                             fontSize: 10,
                           ),
@@ -589,7 +589,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Widget _buildEmptyState({bool isFilterEmpty = false}) {
     return RefreshIndicator(
       onRefresh: _loadNotifications,
-      color: AppColors.black,
+      color: AppColors.ink,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
@@ -608,11 +608,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       fit: BoxFit.contain,
                       errorBuilder: (context, error, stackTrace) => Container(
                         padding: const EdgeInsets.all(24),
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           color: AppColors.inputFill,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Icons.mark_email_unread_outlined,
                           color: AppColors.textSecondary,
                           size: 64,
@@ -657,7 +657,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
     return RefreshIndicator(
       onRefresh: _loadNotifications,
-      color: AppColors.black,
+      color: AppColors.ink,
       child: Column(
         children: [
           _buildFilterSection(unreadCount),
@@ -783,10 +783,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                 color: AppColors.primaryLime,
                                 borderRadius: BorderRadius.circular(8),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'NOUVEAU',
                                 style: TextStyle(
-                                  color: AppColors.black,
+                                  color: AppColors.textOnPrimary,
                                   fontSize: 9,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 0.5,
@@ -808,7 +808,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       const SizedBox(height: 8),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.access_time_rounded,
                             size: 13,
                             color: AppColors.textTertiary,
@@ -828,7 +828,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
                 const SizedBox(width: 8),
                 IconButton(
-                  icon: const Icon(Icons.close_rounded, size: 18, color: AppColors.textTertiary),
+                  icon: Icon(Icons.close_rounded, size: 18, color: AppColors.textTertiary),
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                   tooltip: 'Supprimer',

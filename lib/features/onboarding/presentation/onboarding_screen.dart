@@ -22,7 +22,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
 
-  final List<_OnboardingItem> _slides = const [
+  final List<_OnboardingItem> _slides = [
     _OnboardingItem(
       title: 'Play',
       description:
@@ -42,7 +42,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       description:
           'Affrontez des joueurs de votre niveau et suivez facilement toutes vos performances.',
       imagePath: 'assets/images/onboarding_community.png',
-      accentColor: AppColors.secondary,
+      accentColor: AppColors.ink,
     ),
   ];
 
@@ -220,7 +220,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                             type: ButtonType.outline,
                             onPressed: _completeOnboarding,
                             foregroundColor: AppColors.textPrimary,
-                            border: const BorderSide(color: AppColors.border, width: 1.5),
+                            border: BorderSide(color: AppColors.border, width: 1.5),
                           ),
                         ),
                         const SizedBox(width: 14),
@@ -321,7 +321,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Icons.sports_tennis_rounded,
             size: 44,
             color: slide.accentColor == AppColors.primaryBlue
-                ? AppColors.secondary
+                ? AppColors.ink
                 : slide.accentColor,
           ),
         ),

@@ -20,7 +20,7 @@ class TicketReceiptWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.all(Radius.circular(24)),
         boxShadow: AppShadows.cardShadow,
@@ -36,7 +36,7 @@ class TicketReceiptWidget extends StatelessWidget {
               // Dashed perforation line with side notches
               Padding(
                 padding: EdgeInsets.symmetric(horizontal: notchRadius + 4),
-                child: const _DashedLine(color: AppColors.perforatedLine),
+                child: _DashedLine(color: AppColors.perforatedLine),
               ),
               bottomContent,
               if (barcodeText != null) ...[
@@ -140,10 +140,10 @@ class _TicketClipper extends CustomClipper<Path> {
 }
 
 class _DashedLine extends StatelessWidget {
-  final Color color;
+  final Color? color;
 
   const _DashedLine({
-    this.color = AppColors.perforatedLine,
+    this.color,
   });
 
   @override
@@ -159,11 +159,11 @@ class _DashedLine extends StatelessWidget {
         return Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: List.generate(count, (_) {
-            return const SizedBox(
+            return SizedBox(
               width: dashWidth,
               height: height,
               child: DecoratedBox(
-                decoration: BoxDecoration(color: AppColors.perforatedLine),
+                decoration: BoxDecoration(color: color ?? AppColors.perforatedLine),
               ),
             );
           }),

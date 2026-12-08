@@ -74,7 +74,7 @@ class SharedMatchInviteSheet extends StatelessWidget {
     final reason = _blockedReason;
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         color: AppColors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -103,7 +103,7 @@ class SharedMatchInviteSheet extends StatelessWidget {
                     label: 'INVITATION',
                     icon: Icons.mail_outline_rounded,
                     background: AppColors.primaryLime,
-                    foreground: AppColors.black,
+                    foreground: AppColors.ink,
                   ),
                   const SizedBox(width: 8),
                   _Pill(
@@ -137,7 +137,7 @@ class SharedMatchInviteSheet extends StatelessWidget {
                 trailing: Icon(
                   Icons.arrow_forward_rounded,
                   size: 20,
-                  color: _canJoin ? AppColors.black : AppColors.textOnDark,
+                  color: _canJoin ? AppColors.ink : AppColors.textOnDark,
                 ),
                 onPressed: () => _open(context, autoJoin: _canJoin),
               ),
@@ -210,7 +210,7 @@ class _Avatar extends StatelessWidget {
     final initial = Text(
       name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : '?',
       style: AppTextStyles.labelMedium.copyWith(
-        color: AppColors.black,
+        color: AppColors.ink,
         fontWeight: FontWeight.w700,
         fontSize: size * 0.4,
       ),
@@ -356,7 +356,7 @@ class _InfoRow extends StatelessWidget {
             color: AppColors.surface,
             borderRadius: BorderRadius.circular(12),
           ),
-          child: Icon(icon, size: 18, color: AppColors.black),
+          child: Icon(icon, size: 18, color: AppColors.ink),
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -421,7 +421,7 @@ class _PlayersRow extends StatelessWidget {
                             shape: BoxShape.circle,
                             border: Border.all(color: AppColors.perforatedLine, width: 1.5),
                           ),
-                          child: const Icon(Icons.add_rounded, size: 18, color: AppColors.textTertiary),
+                          child: Icon(Icons.add_rounded, size: 18, color: AppColors.textTertiary),
                         ),
                 ),
             ],

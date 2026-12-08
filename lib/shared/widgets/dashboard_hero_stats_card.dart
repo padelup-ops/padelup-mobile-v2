@@ -176,7 +176,7 @@ class _DashboardHeroStatsCardState extends State<DashboardHeroStatsCard>
                         Text(
                           matchesText,
                           style: AppTextStyles.h4.copyWith(
-                            color: AppColors.black,
+                            color: AppColors.ink,
                             fontWeight: FontWeight.w900,
                             fontSize: 20,
                             height: 1.15,

@@ -80,7 +80,7 @@ class _MatchCommentsSheetState extends State<MatchCommentsSheet> {
       padding: EdgeInsets.only(bottom: bottomInset),
       child: Container(
         height: screenHeight * 0.82,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
           boxShadow: [
@@ -168,14 +168,14 @@ class _MatchCommentsSheetState extends State<MatchCommentsSheet> {
                       ),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close, color: AppColors.textSecondary),
+                      icon: Icon(Icons.close, color: AppColors.textSecondary),
                       onPressed: () => Navigator.of(context).pop(),
                       tooltip: 'Fermer',
                     ),
                   ],
                 ),
               ),
-              const Divider(height: 1, color: AppColors.divider),
+              Divider(height: 1, color: AppColors.divider),
 
               // Comments list & top input
               Expanded(

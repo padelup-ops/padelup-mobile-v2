@@ -519,7 +519,7 @@ class _MatchCommentsWidgetState extends State<MatchCommentsWidget> {
           InkWell(
             onTap: onDelete,
             borderRadius: BorderRadius.circular(12),
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.all(4.0),
               child: Icon(Icons.delete_outline, size: 16, color: AppColors.textTertiary),
             ),
@@ -549,7 +549,7 @@ class _MatchCommentsWidgetState extends State<MatchCommentsWidget> {
           ),
           InkWell(
             onTap: _cancelReply,
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.all(4.0),
               child: Icon(Icons.close, size: 16, color: AppColors.textSecondary),
             ),
@@ -564,7 +564,7 @@ class _MatchCommentsWidgetState extends State<MatchCommentsWidget> {
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
         color: AppColors.surface,
-        border: const Border(bottom: BorderSide(color: AppColors.divider)),
+        border: Border(bottom: BorderSide(color: AppColors.divider)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.03),

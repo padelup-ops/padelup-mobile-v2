@@ -397,7 +397,7 @@ class _SeasonPickerSheet extends StatelessWidget {
                       side: BorderSide.none,
                       showCheckmark: false,
                       labelStyle: AppTextStyles.labelMedium.copyWith(
-                        color: AppColors.textPrimary,
+                        color: current == raw ? AppColors.textOnPrimary : AppColors.textPrimary,
                         fontWeight: current == raw ? FontWeight.w700 : FontWeight.w500,
                       ),
                     ),

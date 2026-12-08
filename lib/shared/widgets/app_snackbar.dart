@@ -220,9 +220,9 @@ class _BadgeStyle {
           Icons.close_rounded,
         );
       case AppSnackBarType.warning:
-        return const _BadgeStyle(
+        return _BadgeStyle(
           AppColors.warning,
-          AppColors.black,
+          AppColors.ink,
           Icons.priority_high_rounded,
         );
       case AppSnackBarType.info:

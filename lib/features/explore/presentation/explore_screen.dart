@@ -894,7 +894,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           _selectedClub = null;
                         });
                       },
-                      icon: const Icon(Icons.close, color: AppColors.textSecondary),
+                      icon: Icon(Icons.close, color: AppColors.textSecondary),
                     ),
                   ],
                 ),
@@ -916,12 +916,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Icon(Icons.star, size: 12, color: AppColors.black),
+                          Icon(Icons.star, size: 12, color: AppColors.textOnPrimary),
                           const SizedBox(width: 3),
                           Text(
                             club.realRating!.toStringAsFixed(1),
                             style: AppTextStyles.labelSmall.copyWith(
-                              color: AppColors.black,
+                              color: AppColors.textOnPrimary,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
@@ -1295,7 +1295,7 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
       padding: EdgeInsets.only(bottom: viewInsetsBottom),
       child: Container(
         height: availableHeight * 0.85,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
@@ -1347,7 +1347,7 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
                           const SizedBox(width: 8),
                         ],
                         IconButton(
-                          icon: const Icon(Icons.close, color: AppColors.textSecondary, size: 20),
+                          icon: Icon(Icons.close, color: AppColors.textSecondary, size: 20),
                           onPressed: () => Navigator.of(context).pop(),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints(),
@@ -1369,10 +1369,10 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
                     hintStyle: AppTextStyles.bodyMedium.copyWith(
                       color: AppColors.textTertiary,
                     ),
-                    prefixIcon: const Icon(Icons.search, color: AppColors.textTertiary),
+                    prefixIcon: Icon(Icons.search, color: AppColors.textTertiary),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(Icons.clear, color: AppColors.textTertiary),
+                            icon: Icon(Icons.clear, color: AppColors.textTertiary),
                             onPressed: () {
                               _searchController.clear();
                               _onSearchChanged('');
@@ -1383,11 +1383,11 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
                     fillColor: AppColors.background,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.border),
+                      borderSide: BorderSide(color: AppColors.border),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.border),
+                      borderSide: BorderSide(color: AppColors.border),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -1560,7 +1560,7 @@ class _ExploreClubSearchSheetState extends State<_ExploreClubSearchSheet> {
                 child: Text(
                   '$count',
                   style: TextStyle(
-                    color: isSelected ? AppColors.black : AppColors.textPrimary,
+                    color: isSelected ? AppColors.ink : AppColors.textPrimary,
                     fontWeight: FontWeight.w800,
                     fontSize: 10,
                   ),

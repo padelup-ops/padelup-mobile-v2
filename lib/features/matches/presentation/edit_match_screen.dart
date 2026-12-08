@@ -172,7 +172,7 @@ class _EditMatchScreenState extends State<EditMatchScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -319,7 +319,7 @@ class _EditMatchScreenState extends State<EditMatchScreen> {
               style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w700),
             ),
             IconButton(
-              icon: const Icon(Icons.calendar_month_outlined, size: 20, color: AppColors.textPrimary),
+              icon: Icon(Icons.calendar_month_outlined, size: 20, color: AppColors.textPrimary),
               tooltip: 'Choisir une date',
               onPressed: _selectDate,
             ),
@@ -338,7 +338,7 @@ class _EditMatchScreenState extends State<EditMatchScreen> {
               style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w700),
             ),
             IconButton(
-              icon: const Icon(Icons.access_time_rounded, size: 20, color: AppColors.textPrimary),
+              icon: Icon(Icons.access_time_rounded, size: 20, color: AppColors.textPrimary),
               tooltip: 'Choisir une heure personnalisée',
               onPressed: _selectTime,
             ),
@@ -1181,7 +1181,7 @@ class _EditMatchScreenState extends State<EditMatchScreen> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
+            colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary, brightness: AppColors.isDark ? Brightness.dark : Brightness.light,
               primary: AppColors.black,
               onPrimary: Colors.white,
               primaryContainer: AppColors.black,
@@ -1237,7 +1237,7 @@ class _EditMatchScreenState extends State<EditMatchScreen> {
             ),
             textButtonTheme: TextButtonThemeData(
               style: TextButton.styleFrom(
-                foregroundColor: AppColors.black,
+                foregroundColor: AppColors.ink,
                 textStyle: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
@@ -1277,7 +1277,7 @@ class _EditMatchScreenState extends State<EditMatchScreen> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
+            colorScheme: ColorScheme.fromSeed(seedColor: AppColors.primary, brightness: AppColors.isDark ? Brightness.dark : Brightness.light,
               primary: AppColors.black,
               onPrimary: Colors.white,
               primaryContainer: AppColors.black,
@@ -1327,7 +1327,7 @@ class _EditMatchScreenState extends State<EditMatchScreen> {
             ),
             textButtonTheme: TextButtonThemeData(
               style: TextButton.styleFrom(
-                foregroundColor: AppColors.black,
+                foregroundColor: AppColors.ink,
                 textStyle: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
@@ -1486,7 +1486,7 @@ class _EditMatchScreenState extends State<EditMatchScreen> {
   Color _getMatchTypeColor(MatchType type) {
     switch (type) {
       case MatchType.casual:
-        return AppColors.secondary;
+        return AppColors.ink;
       case MatchType.competitive:
         return AppColors.primaryBlue;
       case MatchType.tournament:

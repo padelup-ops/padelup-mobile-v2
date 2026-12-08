@@ -255,7 +255,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>
           controller: _locationController,
           keyboardType: TextInputType.text,
           textCapitalization: TextCapitalization.words,
-          prefixIcon: const Icon(
+          prefixIcon: Icon(
             Icons.location_on_outlined,
             color: AppColors.textTertiary,
             size: 20,
@@ -275,7 +275,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen>
           maxLines: 3,
           maxLength: AppConstants.maxBioLength,
           showCounter: true,
-          prefixIcon: const Padding(
+          prefixIcon: Padding(
             padding: EdgeInsets.only(bottom: 48),
             child: Icon(
               Icons.edit_outlined,

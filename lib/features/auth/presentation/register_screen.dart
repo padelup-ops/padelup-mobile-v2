@@ -286,7 +286,7 @@ class _RegisterScreenState extends State<RegisterScreen>
           leading: _isLoading
               ? const SizedBox.shrink()
               : IconButton(
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.arrow_back_ios,
                     color: AppColors.textPrimary,
                   ),
@@ -358,7 +358,7 @@ class _RegisterScreenState extends State<RegisterScreen>
           hint: 'Choisissez un nom d\'utilisateur unique',
           controller: _usernameController,
           keyboardType: TextInputType.text,
-          prefixIcon: const Icon(
+          prefixIcon: Icon(
             Symbols.person_rounded,
             color: AppColors.textTertiary,
             size: 22,
@@ -383,7 +383,7 @@ class _RegisterScreenState extends State<RegisterScreen>
           hint: 'Entrez votre adresse email',
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
-          prefixIcon: const Icon(
+          prefixIcon: Icon(
             Symbols.mail_rounded,
             color: AppColors.textTertiary,
             size: 22,
@@ -404,7 +404,7 @@ class _RegisterScreenState extends State<RegisterScreen>
           hint: 'Créez un mot de passe fort',
           controller: _passwordController,
           obscureText: true,
-          prefixIcon: const Icon(
+          prefixIcon: Icon(
             Symbols.lock_rounded,
             color: AppColors.textTertiary,
             size: 22,
@@ -425,7 +425,7 @@ class _RegisterScreenState extends State<RegisterScreen>
           hint: 'Confirmez votre mot de passe',
           controller: _confirmPasswordController,
           obscureText: true,
-          prefixIcon: const Icon(
+          prefixIcon: Icon(
             Symbols.lock_rounded,
             color: AppColors.textTertiary,
             size: 22,
@@ -514,8 +514,8 @@ Conformément à la réglementation en vigueur, vous disposez d'un droit d'accè
       maxChildSize: 0.95,
       builder: (context, scrollController) {
         return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
+          decoration: BoxDecoration(
+            color: AppColors.surface,
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: Column(
@@ -541,7 +541,7 @@ Conformément à la réglementation en vigueur, vous disposez d'un droit d'accè
                         title,
                         style: AppTextStyles.h4.copyWith(
                           fontWeight: FontWeight.bold,
-                          color: AppColors.secondary,
+                          color: AppColors.ink,
                         ),
                       ),
                     ),

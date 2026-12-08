@@ -147,7 +147,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back, color: AppColors.textPrimary),
           onPressed: () {
             if (_codeSent) {
               setState(() {
@@ -226,7 +226,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           hint: 'Ex: jean.dupont@gmail.com',
           controller: _emailController,
           keyboardType: TextInputType.emailAddress,
-          prefixIcon: const Icon(Icons.email_outlined, color: AppColors.textTertiary),
+          prefixIcon: Icon(Icons.email_outlined, color: AppColors.textTertiary),
           onChanged: (val) {
             if (_limitReached) {
               setState(() {
@@ -282,7 +282,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             hint: 'Saisissez le code',
             controller: _codeController,
             keyboardType: TextInputType.number,
-            prefixIcon: const Icon(Icons.lock_clock_outlined, color: AppColors.textTertiary),
+            prefixIcon: Icon(Icons.lock_clock_outlined, color: AppColors.textTertiary),
             validator: (value) {
               if (value == null || value.trim().isEmpty) {
                 return 'Veuillez saisir le code reçu par e-mail.';
@@ -296,7 +296,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             hint: 'Au moins 6 caractères',
             controller: _passwordController,
             obscureText: true,
-            prefixIcon: const Icon(Icons.lock_outline, color: AppColors.textTertiary),
+            prefixIcon: Icon(Icons.lock_outline, color: AppColors.textTertiary),
             validator: (value) {
               if (value == null || value.isEmpty) {
                 return 'Veuillez saisir un mot de passe.';
@@ -313,7 +313,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             hint: 'Ressaisissez le mot de passe',
             controller: _confirmPasswordController,
             obscureText: true,
-            prefixIcon: const Icon(Icons.lock_outline, color: AppColors.textTertiary),
+            prefixIcon: Icon(Icons.lock_outline, color: AppColors.textTertiary),
             validator: (value) {
               if (value != _passwordController.text) {
                 return 'Les mots de passe ne correspondent pas.';

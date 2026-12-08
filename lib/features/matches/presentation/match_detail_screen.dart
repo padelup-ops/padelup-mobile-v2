@@ -200,12 +200,12 @@ class _MatchDetailScreenState extends State<MatchDetailScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
           PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert, color: AppColors.textPrimary),
+            icon: Icon(Icons.more_vert, color: AppColors.textPrimary),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             onSelected: _handleMenuAction,
             itemBuilder: (context) => [
@@ -319,7 +319,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen>
                     child: Text(
                       'TERMINÉ',
                       style: AppTextStyles.labelSmall.copyWith(
-                        color: AppColors.secondary,
+                        color: AppColors.ink,
                         fontWeight: FontWeight.w700,
                         fontSize: 10,
                       ),
@@ -508,7 +508,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen>
                   ),
                 ),
                 const SizedBox(width: 4),
-                const Icon(Icons.arrow_forward_ios, size: 8, color: AppColors.textTertiary),
+                Icon(Icons.arrow_forward_ios, size: 8, color: AppColors.textTertiary),
               ],
             ),
           ),
@@ -931,7 +931,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen>
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: hasResults
-              ? AppColors.secondary.withValues(alpha: 0.3)
+              ? AppColors.ink.withValues(alpha: 0.3)
               : AppColors.border,
         ),
         boxShadow: [
@@ -951,13 +951,13 @@ class _MatchDetailScreenState extends State<MatchDetailScreen>
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
                   color: hasResults
-                      ? AppColors.secondary.withValues(alpha: 0.1)
+                      ? AppColors.ink.withValues(alpha: 0.1)
                       : AppColors.warning.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
                   Icons.emoji_events,
-                  color: hasResults ? AppColors.secondary : AppColors.warning,
+                  color: hasResults ? AppColors.ink : AppColors.warning,
                   size: 20,
                 ),
               ),
@@ -990,7 +990,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen>
           if (hasResults && winningPlayers.isNotEmpty) ...[
             Row(
               children: [
-                const Icon(Icons.check_circle, color: AppColors.secondary, size: 16),
+                Icon(Icons.check_circle, color: AppColors.ink, size: 16),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
@@ -1480,9 +1480,9 @@ class _MatchDetailScreenState extends State<MatchDetailScreen>
                           backgroundColor: AppColors.secondary.withValues(alpha: 0.15),
                           child: Text(
                             p.displayName.isNotEmpty ? p.displayName[0].toUpperCase() : '?',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
-                              color: AppColors.secondary,
+                              color: AppColors.ink,
                               fontSize: 14,
                             ),
                           ),
@@ -2058,7 +2058,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen>
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: Row(
           children: [
-            Icon(Icons.check_circle, color: AppColors.secondary, size: 28),
+            Icon(Icons.check_circle, color: AppColors.ink, size: 28),
             const SizedBox(width: 12),
             Text(
               title,
@@ -2109,7 +2109,7 @@ class _MatchDetailScreenState extends State<MatchDetailScreen>
   Color _getMatchTypeColor(MatchType type) {
     switch (type) {
       case MatchType.casual:
-        return AppColors.secondary;
+        return AppColors.ink;
       case MatchType.competitive:
         return AppColors.primaryBlue;
       case MatchType.tournament:
@@ -2298,7 +2298,7 @@ class _InvitePlayerBottomSheetState extends State<_InvitePlayerBottomSheet> {
       padding: EdgeInsets.only(bottom: viewInsetsBottom),
       child: Container(
         height: availableHeight * 0.85,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
@@ -2328,7 +2328,7 @@ class _InvitePlayerBottomSheetState extends State<_InvitePlayerBottomSheet> {
                       style: AppTextStyles.h5.copyWith(fontWeight: FontWeight.w600),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.close, color: AppColors.textSecondary, size: 20),
+                      icon: Icon(Icons.close, color: AppColors.textSecondary, size: 20),
                       onPressed: () => Navigator.of(context).pop(),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
@@ -2348,10 +2348,10 @@ class _InvitePlayerBottomSheetState extends State<_InvitePlayerBottomSheet> {
                     hintStyle: AppTextStyles.bodyMedium.copyWith(
                       color: AppColors.textTertiary,
                     ),
-                    prefixIcon: const Icon(Icons.search, color: AppColors.textTertiary, size: 20),
+                    prefixIcon: Icon(Icons.search, color: AppColors.textTertiary, size: 20),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(Icons.clear, color: AppColors.textTertiary, size: 18),
+                            icon: Icon(Icons.clear, color: AppColors.textTertiary, size: 18),
                             onPressed: () {
                               _searchController.clear();
                               _onSearchChanged('');
@@ -2362,11 +2362,11 @@ class _InvitePlayerBottomSheetState extends State<_InvitePlayerBottomSheet> {
                     fillColor: AppColors.background,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.border),
+                      borderSide: BorderSide(color: AppColors.border),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: AppColors.border),
+                      borderSide: BorderSide(color: AppColors.border),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -2420,7 +2420,7 @@ class _InvitePlayerBottomSheetState extends State<_InvitePlayerBottomSheet> {
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  const Icon(Icons.search_off, size: 48, color: AppColors.textTertiary),
+                                  Icon(Icons.search_off, size: 48, color: AppColors.textTertiary),
                                   const SizedBox(height: 12),
                                   Text(
                                     'Aucun ami trouvé pour "$query"',

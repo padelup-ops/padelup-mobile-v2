@@ -187,7 +187,7 @@ class _FinishMatchDialogState extends State<FinishMatchDialog> {
               child: InkWell(
                 customBorder: const CircleBorder(),
                 onTap: _isSubmitting ? null : () => Navigator.of(context).pop(),
-                child: const SizedBox(
+                child: SizedBox(
                   width: 36,
                   height: 36,
                   child: Icon(
@@ -278,7 +278,7 @@ class _FinishMatchDialogState extends State<FinishMatchDialog> {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (ready)
-            const Icon(
+            Icon(
               Icons.check_circle_rounded,
               size: 14,
               color: AppColors.textPrimary,
@@ -312,7 +312,7 @@ class _FinishMatchDialogState extends State<FinishMatchDialog> {
       padding: const EdgeInsets.symmetric(vertical: 32),
       child: Column(
         children: [
-          const Icon(
+          Icon(
             Icons.people_outline_rounded,
             size: 44,
             color: AppColors.textTertiary,
@@ -451,7 +451,7 @@ class _FinishMatchDialogState extends State<FinishMatchDialog> {
   Widget _buildFooter() {
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         border: Border(top: BorderSide(color: AppColors.divider, width: 1)),
       ),
       child: Column(

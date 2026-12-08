@@ -342,7 +342,7 @@ class _LoginScreenState extends State<LoginScreen>
           hint: 'Entrez votre nom d\'utilisateur ou e-mail',
           controller: _usernameController,
           keyboardType: TextInputType.emailAddress,
-          prefixIcon: const Icon(
+          prefixIcon: Icon(
             Symbols.person_rounded,
             color: AppColors.textTertiary,
             size: 22,
@@ -363,7 +363,7 @@ class _LoginScreenState extends State<LoginScreen>
           hint: 'Entrez votre mot de passe',
           controller: _passwordController,
           obscureText: true,
-          prefixIcon: const Icon(
+          prefixIcon: Icon(
             Symbols.lock_rounded,
             color: AppColors.textTertiary,
             size: 22,

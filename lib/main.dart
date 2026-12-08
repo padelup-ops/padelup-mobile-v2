@@ -8,6 +8,7 @@ import 'package:device_preview/device_preview.dart';
 import 'package:device_preview/presets.dart';
 import 'firebase_options.dart';
 import 'core/config/api_config.dart';
+import 'core/theme/app_appearance.dart';
 import 'core/theme/app_theme.dart';
 import 'core/constants/app_constants.dart';
 import 'core/services/storage_service.dart';
@@ -29,14 +30,11 @@ void main() async {
   // Switch devices (incl. foldables) from the device_preview tab in DevTools.
   DevicePreview.enable();
   if (_foldPreview) {
-    await DevicePreview.maybeController
-        ?.applyPreset(DevicePresets.galaxyZFold8);
+    await DevicePreview.maybeController?.applyPreset(DevicePresets.galaxyZFold8);
   }
 
   // Initialize Firebase
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Pass all uncaught errors from the Flutter framework to Crashlytics
   FlutterError.onError = (errorDetails) {
@@ -73,7 +71,6 @@ void main() async {
     FirebaseCrashlytics.instance.recordError(e, stack, fatal: false);
   }
 
-
   // Initialize date formatting for French locale
   await initializeDateFormatting('fr_FR', null);
 
@@ -84,15 +81,8 @@ void main() async {
   // App de test : nouveau build sur TestFlight ? (la vraie app garde son rappel, AppUpdateService)
   UpdateChecker.instance.start();
 
-  // Set system UI overlay style
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      systemNavigationBarColor: Colors.white,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-  );
+  // Apparence (claire, sombre ou selon l'iPhone) : couleurs et barres système du premier écran.
+  await AppAppearance.instance.load();
 
   runApp(const PadelUpApp());
 }
@@ -112,19 +102,18 @@ class PadelUpApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: AppConstants.appName,
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
-      darkTheme: AppTheme.darkTheme,
-      themeMode: ThemeMode.light,
-      // Réservation auto : ouvrir la réservation depuis une notification.
-      navigatorKey: AutoBookingEngine.instance.navigatorKey,
-      home: const SplashScreen(),
-      navigatorObservers: [
-        AnalyticsService.observer,
-      ],
+    return ListenableBuilder(
+      listenable: AppAppearance.instance,
+      builder: (context, _) => MaterialApp(
+        title: AppConstants.appName,
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.current,
+        themeMode: ThemeMode.light, // le thème « current » est déjà celui du mode (AppColors.isDark)
+        // Réservation auto : ouvrir la réservation depuis une notification.
+        navigatorKey: AutoBookingEngine.instance.navigatorKey,
+        home: const SplashScreen(),
+        navigatorObservers: [AnalyticsService.observer],
+      ),
     );
   }
 }
-
