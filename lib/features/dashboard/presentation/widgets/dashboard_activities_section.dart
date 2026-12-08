@@ -14,17 +14,8 @@ import '../../../matches/presentation/create_match_screen.dart';
 import '../../../matches/presentation/match_detail_screen.dart';
 import '../../../profile/presentation/player_profile_view_screen.dart';
 
-enum DashboardActivityTab {
-  bookings,
-  allMatches,
-  myMatches,
-  availableMatches,
-  joinedMatches,
-}
-
-/// Unified interactive activities section combining Bookings and Matches
-/// with horizontal category tabs, an interactive date calendar carousel,
-/// active event indicator dots, and dynamic event list / empty states.
+/// Accueil : « Mes prochaines parties » (réservations, matchs créés et rejoints, mêlés et triés par date) puis
+/// « Matchs à rejoindre », sous une bande de dates qui filtre les deux. Plus d'onglets à ouvrir un par un.
 class DashboardActivitiesSection extends StatefulWidget {
   final List<BookingModel> bookings;
   final List<MatchModel> allMatches;
@@ -54,7 +45,6 @@ class DashboardActivitiesSection extends StatefulWidget {
 
 class _DashboardActivitiesSectionState
     extends State<DashboardActivitiesSection> {
-  DashboardActivityTab _selectedTab = DashboardActivityTab.bookings;
   DateTime? _selectedDate; // null means 'Tous'
   final ScrollController _calendarScrollController = ScrollController();
 
@@ -78,96 +68,74 @@ class _DashboardActivitiesSectionState
     return a.year == b.year && a.month == b.month && a.day == b.day;
   }
 
-  List<BookingModel> get _filteredBookings {
-    final active = widget.bookings
-        .where((b) => b.status.toLowerCase() != 'cancelled')
+  static const int _preview = 3;
+
+  bool _isActiveMatch(MatchModel m) =>
+      m.status != MatchStatus.completed && m.status != MatchStatus.cancelled;
+
+  bool _onSelectedDay(DateTime d) =>
+      _selectedDate == null || _isSameDay(d, _selectedDate!);
+
+  /// Mes réservations à venir (pas les annulées ni les passées).
+  List<BookingModel> get _myBookings {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return widget.bookings
+        .where(
+          (b) =>
+              b.status.toLowerCase() != 'cancelled' && !b.date.isBefore(today),
+        )
         .toList();
-    if (_selectedDate == null) return active;
-    return active.where((b) => _isSameDay(b.date, _selectedDate!)).toList();
   }
 
-  List<MatchModel> _getFilteredMatches(List<MatchModel> source) {
-    final active = source
-        .where((m) =>
-            m.status != MatchStatus.completed &&
-            m.status != MatchStatus.cancelled)
-        .toList();
-    if (_selectedDate == null) return active;
-    return active.where((m) => _isSameDay(m.dateTime, _selectedDate!)).toList();
+  /// Mes matchs : ceux que j'ai créés et ceux que j'ai rejoints, sans doublon.
+  List<MatchModel> get _myMatches {
+    final seen = <String>{};
+    return [
+      ...widget.myCreatedMatches,
+      ...widget.joinedMatches,
+    ].where((m) => _isActiveMatch(m) && seen.add(m.id)).toList();
   }
 
-  bool _hasEventOnDate(DateTime date) {
-    switch (_selectedTab) {
-      case DashboardActivityTab.bookings:
-        return widget.bookings.any((b) =>
-            b.status.toLowerCase() != 'cancelled' &&
-            _isSameDay(b.date, date));
-      case DashboardActivityTab.allMatches:
-        return widget.allMatches.any((m) =>
-            m.status != MatchStatus.completed &&
-            m.status != MatchStatus.cancelled &&
-            _isSameDay(m.dateTime, date));
-      case DashboardActivityTab.myMatches:
-        return widget.myCreatedMatches.any((m) =>
-            m.status != MatchStatus.completed &&
-            m.status != MatchStatus.cancelled &&
-            _isSameDay(m.dateTime, date));
-      case DashboardActivityTab.availableMatches:
-        return widget.availableMatches.any((m) =>
-            m.status != MatchStatus.completed &&
-            m.status != MatchStatus.cancelled &&
-            _isSameDay(m.dateTime, date));
-      case DashboardActivityTab.joinedMatches:
-        return widget.joinedMatches.any((m) =>
-            m.status != MatchStatus.completed &&
-            m.status != MatchStatus.cancelled &&
-            _isSameDay(m.dateTime, date));
-    }
+  /// Matchs ouverts dont je ne fais pas partie, du plus proche au plus lointain.
+  List<MatchModel> get _toJoin {
+    final mine = _myMatches.map((m) => m.id).toSet();
+    final seen = <String>{};
+    return widget.availableMatches
+        .where(
+          (m) => _isActiveMatch(m) && !mine.contains(m.id) && seen.add(m.id),
+        )
+        .toList()
+      ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
   }
 
-  int _getTabCount(DashboardActivityTab tab) {
-    switch (tab) {
-      case DashboardActivityTab.bookings:
-        return widget.bookings
-            .where((b) => b.status.toLowerCase() != 'cancelled')
-            .length;
-      case DashboardActivityTab.allMatches:
-        return widget.allMatches
-            .where((m) =>
-                m.status != MatchStatus.completed &&
-                m.status != MatchStatus.cancelled)
-            .length;
-      case DashboardActivityTab.myMatches:
-        return widget.myCreatedMatches
-            .where((m) =>
-                m.status != MatchStatus.completed &&
-                m.status != MatchStatus.cancelled)
-            .length;
-      case DashboardActivityTab.availableMatches:
-        return widget.availableMatches
-            .where((m) =>
-                m.status != MatchStatus.completed &&
-                m.status != MatchStatus.cancelled)
-            .length;
-      case DashboardActivityTab.joinedMatches:
-        return widget.joinedMatches
-            .where((m) =>
-                m.status != MatchStatus.completed &&
-                m.status != MatchStatus.cancelled)
-            .length;
-    }
+  /// Mes prochaines parties, réservations et matchs mêlés, par date.
+  List<({DateTime at, BookingModel? booking, MatchModel? match})>
+  get _upcoming {
+    final items = <({DateTime at, BookingModel? booking, MatchModel? match})>[
+      for (final b in _myBookings)
+        if (_onSelectedDay(b.date)) (at: b.date, booking: b, match: null),
+      for (final m in _myMatches)
+        if (_onSelectedDay(m.dateTime))
+          (at: m.dateTime, booking: null, match: m),
+    ];
+    items.sort((a, b) => a.at.compareTo(b.at));
+    return items;
   }
 
-  void _onTabChanged(DashboardActivityTab tab) {
-    setState(() {
-      _selectedTab = tab;
-      // Keep selected date or reset if needed
-    });
-  }
+  /// Un de mes rendez-vous ce jour-là (point citron), ou seulement un match à rejoindre (point gris).
+  bool _hasEventOnDate(DateTime date) =>
+      _myBookings.any((b) => _isSameDay(b.date, date)) ||
+      _myMatches.any((m) => _isSameDay(m.dateTime, date));
+
+  bool _hasOpenMatchOnDate(DateTime date) =>
+      _toJoin.any((m) => _isSameDay(m.dateTime, date));
 
   void _onDateSelected(DateTime? date) {
     setState(() {
-      if (_selectedDate != null && date != null && _isSameDay(_selectedDate!, date)) {
+      if (_selectedDate != null &&
+          date != null &&
+          _isSameDay(_selectedDate!, date)) {
         // Toggle back to Tous
         _selectedDate = null;
       } else {
@@ -176,20 +144,18 @@ class _DashboardActivitiesSectionState
     });
   }
 
-  void _openViewAll() {
-    if (_selectedTab == DashboardActivityTab.bookings) {
-      Navigator.of(context)
-          .push(
-            MaterialPageRoute(
-              builder: (context) => const BookingsListScreen(),
-            ),
-          )
-          .then((_) => widget.onRefresh());
-    } else {
-      if (widget.onNavigateToTab != null) {
-        widget.onNavigateToTab!(3); // Navigate to matches tab
-      }
+  void _openMatches() {
+    if (widget.onNavigateToTab != null) {
+      widget.onNavigateToTab!(3); // Onglet Matchs
     }
+  }
+
+  void _openBookings() {
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute(builder: (context) => const BookingsListScreen()),
+        )
+        .then((_) => widget.onRefresh());
   }
 
   void _navigateToCreateMatch() {
@@ -198,9 +164,7 @@ class _DashboardActivitiesSectionState
     }
     Navigator.of(context)
         .push(
-          MaterialPageRoute(
-            builder: (context) => const CreateMatchScreen(),
-          ),
+          MaterialPageRoute(builder: (context) => const CreateMatchScreen()),
         )
         .then((_) => widget.onRefresh());
   }
@@ -210,11 +174,7 @@ class _DashboardActivitiesSectionState
       widget.onNavigateToTab!(1); // Navigate to clubs/terrains tab
     } else {
       Navigator.of(context)
-          .push(
-            MaterialPageRoute(
-              builder: (context) => const ClubsScreen(),
-            ),
-          )
+          .push(MaterialPageRoute(builder: (context) => const ClubsScreen()))
           .then((_) => widget.onRefresh());
     }
   }
@@ -226,128 +186,136 @@ class _DashboardActivitiesSectionState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Section Header
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24.0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Activités & Matchs',
-                  style: AppTextStyles.h5.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                CustomButton(
-                  text: 'Voir tout',
-                  type: ButtonType.text,
-                  isExpanded: false,
-                  height: 32,
-                  onPressed: _openViewAll,
-                ),
-              ],
-            ),
-          ),
+          _sectionHeader('Mes prochaines parties', onSeeAll: _openMatches),
           const SizedBox(height: 12),
-
-          // Horizontal Category Tags (Tabs)
-          _buildCategoryTabs(),
-          const SizedBox(height: 16),
-
-          // Horizontal Scrollable Calendar
           _buildHorizontalCalendar(),
           const SizedBox(height: 18),
-
-          // Dynamic Events Undersection
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24.0),
-            child: _buildEventsList(),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: KeyedSubtree(
+                key: ValueKey('mine-$_selectedDate'),
+                child: _buildUpcoming(),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          _sectionHeader('Matchs à rejoindre', onSeeAll: _openMatches),
+          const SizedBox(height: 10),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24.0),
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              child: KeyedSubtree(
+                key: ValueKey('join-$_selectedDate'),
+                child: _buildToJoin(),
+              ),
+            ),
           ),
         ],
       ),
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Category Tags (Tabs)
-  // ---------------------------------------------------------------------------
-  Widget _buildCategoryTabs() {
-    final tabs = [
-      {'tab': DashboardActivityTab.bookings, 'label': 'Mes réservations'},
-      {'tab': DashboardActivityTab.allMatches, 'label': 'Tous les matchs'},
-      {'tab': DashboardActivityTab.myMatches, 'label': 'Mes matchs'},
-      {'tab': DashboardActivityTab.availableMatches, 'label': 'Matchs dispos'},
-      {'tab': DashboardActivityTab.joinedMatches, 'label': 'Matchs rejoints'},
-    ];
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+  Widget _sectionHeader(String title, {required VoidCallback onSeeAll}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24.0),
       child: Row(
-        children: tabs.map((item) {
-          final tab = item['tab'] as DashboardActivityTab;
-          final label = item['label'] as String;
-          final isSelected = _selectedTab == tab;
-          final count = _getTabCount(tab);
-
-          return Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: GestureDetector(
-              onTap: () => _onTabChanged(tab),
-              behavior: HitTestBehavior.opaque,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.easeOutCubic,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                decoration: BoxDecoration(
-                  color: isSelected ? AppColors.black : AppColors.inputFill,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: isSelected ? AppShadows.buttonShadow : null,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      label,
-                      style: AppTextStyles.labelMedium.copyWith(
-                        color: isSelected ? Colors.white : AppColors.textSecondary,
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                        fontSize: 12.5,
-                      ),
-                    ),
-                    if (count > 0) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: isSelected
-                              ? AppColors.primaryLime
-                              : const Color(0xFFE5E7EB),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          '$count',
-                          style: TextStyle(
-                            color: isSelected ? AppColors.ink : AppColors.textPrimary,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 10,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(
+            child: Text(
+              title,
+              style: AppTextStyles.h5.copyWith(fontWeight: FontWeight.w700),
+              overflow: TextOverflow.ellipsis,
             ),
-          );
-        }).toList(),
+          ),
+          CustomButton(
+            text: 'Voir tout',
+            type: ButtonType.text,
+            isExpanded: false,
+            height: 32,
+            onPressed: onSeeAll,
+          ),
+        ],
       ),
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // Horizontal Scrollable Calendar (matching reference image)
-  // ---------------------------------------------------------------------------
+  Widget _moreLink(String text, VoidCallback onTap) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        onPressed: onTap,
+        icon: const Icon(Icons.chevron_right_rounded, size: 18),
+        label: Text(text),
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          textStyle: AppTextStyles.labelMedium.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUpcoming() {
+    final items = _upcoming;
+    if (items.isEmpty) {
+      return _buildEmptyState(
+        icon: Symbols.calendar_today_rounded,
+        title: _selectedDate == null
+            ? 'Rien de prévu pour l\'instant'
+            : 'Rien de prévu ce jour-là',
+        subtitle:
+            'Réserve un terrain, crée un match ou rejoins-en un ci-dessous.',
+        buttonText: 'Réserver un terrain',
+        onButtonPressed: _navigateToBooking,
+        secondaryText: 'Créer un match',
+        onSecondaryPressed: _navigateToCreateMatch,
+      );
+    }
+    final shown = items.take(_preview).toList();
+    final hasBookings = items.any((i) => i.booking != null);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final i in shown)
+          i.booking != null
+              ? _buildBookingCard(i.booking!)
+              : _buildMatchCard(i.match!),
+        if (items.length > shown.length)
+          _moreLink('Voir mes ${items.length} parties', _openMatches),
+        if (hasBookings) _moreLink('Toutes mes réservations', _openBookings),
+      ],
+    );
+  }
+
+  Widget _buildToJoin() {
+    final all = _toJoin.where((m) => _onSelectedDay(m.dateTime)).toList();
+    if (all.isEmpty) {
+      return _buildEmptyState(
+        icon: Symbols.group_add_rounded,
+        title: _selectedDate == null
+            ? 'Aucun match ouvert pour l\'instant'
+            : 'Aucun match ouvert ce jour-là',
+        subtitle: 'Lance le tien : les joueurs du coin pourront le rejoindre.',
+        buttonText: 'Créer un match',
+        onButtonPressed: _navigateToCreateMatch,
+      );
+    }
+    final shown = all.take(_preview).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final m in shown) _buildMatchCard(m),
+        if (all.length > shown.length)
+          _moreLink('Voir les ${all.length} matchs ouverts', _openMatches),
+      ],
+    );
+  }
+
   Widget _buildHorizontalCalendar() {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -413,9 +381,9 @@ class _DashboardActivitiesSectionState
           final isSelected =
               _selectedDate != null && _isSameDay(_selectedDate!, day);
           final hasEvent = _hasEventOnDate(day);
+          final hasOpen = !hasEvent && _hasOpenMatchOnDate(day);
           final isToday = index - 1 == 0;
-          final weekdayLabel =
-              isToday ? 'Auj.' : _weekdaysFr[day.weekday - 1];
+          final weekdayLabel = isToday ? 'Auj.' : _weekdaysFr[day.weekday - 1];
 
           return Padding(
             padding: const EdgeInsets.only(right: 8),
@@ -433,10 +401,14 @@ class _DashboardActivitiesSectionState
                   border: Border.all(
                     color: isSelected
                         ? AppColors.ink
-                        : (hasEvent ? AppColors.primaryLime : AppColors.cardBorder),
+                        : (hasEvent
+                              ? AppColors.primaryLime
+                              : AppColors.cardBorder),
                     width: hasEvent && !isSelected ? 1.5 : 1.2,
                   ),
-                  boxShadow: isSelected || hasEvent ? AppShadows.cardShadow : null,
+                  boxShadow: isSelected || hasEvent
+                      ? AppShadows.cardShadow
+                      : null,
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
@@ -470,12 +442,16 @@ class _DashboardActivitiesSectionState
                       decoration: BoxDecoration(
                         color: hasEvent
                             ? AppColors.primaryLime
-                            : Colors.transparent,
+                            : (hasOpen
+                                  ? AppColors.textTertiary
+                                  : Colors.transparent),
                         shape: BoxShape.circle,
                         boxShadow: hasEvent && isSelected
                             ? [
                                 BoxShadow(
-                                  color: AppColors.primaryLime.withValues(alpha: 0.8),
+                                  color: AppColors.primaryLime.withValues(
+                                    alpha: 0.8,
+                                  ),
                                   blurRadius: 4,
                                 ),
                               ]
@@ -493,109 +469,6 @@ class _DashboardActivitiesSectionState
   }
 
   // ---------------------------------------------------------------------------
-  // Events List Undersection
-  // ---------------------------------------------------------------------------
-  Widget _buildEventsList() {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 250),
-      child: _buildCurrentTabContent(),
-    );
-  }
-
-  Widget _buildCurrentTabContent() {
-    switch (_selectedTab) {
-      case DashboardActivityTab.bookings:
-        final bookings = _filteredBookings;
-        if (bookings.isEmpty) {
-          return _buildEmptyState(
-            icon: Symbols.calendar_today_rounded,
-            title: _selectedDate == null
-                ? 'Aucune réservation active'
-                : 'Aucune réservation pour cette date',
-            subtitle: 'Réservez un court dans l\'un de nos clubs partenaires pour jouer.',
-            buttonText: 'Réserver un terrain',
-            onButtonPressed: _navigateToBooking,
-          );
-        }
-        return Column(
-          children: bookings.map((b) => _buildBookingCard(b)).toList(),
-        );
-
-      case DashboardActivityTab.allMatches:
-        final matches = _getFilteredMatches(widget.allMatches);
-        if (matches.isEmpty) {
-          return _buildEmptyState(
-            icon: Symbols.sports_tennis_rounded,
-            title: _selectedDate == null
-                ? 'Aucun match à venir'
-                : 'Aucun match prévu pour cette date',
-            subtitle: 'Soyez le premier à lancer un match ou rejoignez un groupe.',
-            buttonText: 'Créer un match',
-            onButtonPressed: _navigateToCreateMatch,
-          );
-        }
-        return Column(
-          children: matches.map((m) => _buildMatchCard(m)).toList(),
-        );
-
-      case DashboardActivityTab.myMatches:
-        final matches = _getFilteredMatches(widget.myCreatedMatches);
-        if (matches.isEmpty) {
-          return _buildEmptyState(
-            icon: Symbols.add_circle_outline_rounded,
-            title: _selectedDate == null
-                ? 'Aucun match créé'
-                : 'Aucun de vos matchs pour cette date',
-            subtitle: 'Créez un match pour inviter vos amis et d\'autres joueurs !',
-            buttonText: 'Créer un match',
-            onButtonPressed: _navigateToCreateMatch,
-          );
-        }
-        return Column(
-          children: matches.map((m) => _buildMatchCard(m)).toList(),
-        );
-
-      case DashboardActivityTab.availableMatches:
-        final matches = _getFilteredMatches(widget.availableMatches);
-        if (matches.isEmpty) {
-          return _buildEmptyState(
-            icon: Symbols.event_available_rounded,
-            title: _selectedDate == null
-                ? 'Aucun match disponible à rejoindre'
-                : 'Aucun match disponible pour cette date',
-            subtitle: 'Revenez bientôt ou organisez votre propre match.',
-            buttonText: 'Créer un match',
-            onButtonPressed: _navigateToCreateMatch,
-          );
-        }
-        return Column(
-          children: matches.map((m) => _buildMatchCard(m)).toList(),
-        );
-
-      case DashboardActivityTab.joinedMatches:
-        final matches = _getFilteredMatches(widget.joinedMatches);
-        if (matches.isEmpty) {
-          return _buildEmptyState(
-            icon: Symbols.group_rounded,
-            title: _selectedDate == null
-                ? 'Aucun match rejoint'
-                : 'Aucun match rejoint pour cette date',
-            subtitle: 'Parcourez les matchs disponibles pour trouver des partenaires.',
-            buttonText: 'Parcourir les matchs',
-            onButtonPressed: () {
-              setState(() {
-                _selectedTab = DashboardActivityTab.availableMatches;
-              });
-            },
-          );
-        }
-        return Column(
-          children: matches.map((m) => _buildMatchCard(m)).toList(),
-        );
-    }
-  }
-
-  // ---------------------------------------------------------------------------
   // Empty State Card
   // ---------------------------------------------------------------------------
   Widget _buildEmptyState({
@@ -604,6 +477,8 @@ class _DashboardActivitiesSectionState
     required String subtitle,
     required String buttonText,
     required VoidCallback onButtonPressed,
+    String? secondaryText,
+    VoidCallback? onSecondaryPressed,
   }) {
     return Container(
       width: double.infinity,
@@ -623,11 +498,7 @@ class _DashboardActivitiesSectionState
               color: AppColors.inputFill,
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              icon,
-              size: 24,
-              color: AppColors.ink,
-            ),
+            child: Icon(icon, size: 24, color: AppColors.ink),
           ),
           const SizedBox(height: 12),
           Text(
@@ -684,6 +555,19 @@ class _DashboardActivitiesSectionState
               ),
             ),
           ),
+          if (secondaryText != null && onSecondaryPressed != null) ...[
+            const SizedBox(height: 6),
+            TextButton(
+              onPressed: onSecondaryPressed,
+              child: Text(
+                secondaryText,
+                style: AppTextStyles.labelMedium.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.ink,
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -747,14 +631,18 @@ class _DashboardActivitiesSectionState
               children: [
                 Text(
                   booking.clubName,
-                  style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.bold),
+                  style: AppTextStyles.bodyLarge.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 4),
                 Text(
                   '${booking.courtName} • $dateStr à ${booking.startTime}',
-                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                  style: AppTextStyles.bodySmall.copyWith(
+                    color: AppColors.textSecondary,
+                  ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -784,7 +672,7 @@ class _DashboardActivitiesSectionState
   Color _getMatchTypeColor(MatchType type) {
     switch (type) {
       case MatchType.casual:
-        return AppColors.secondary;
+        return AppColors.ink;
       case MatchType.competitive:
         return AppColors.primaryBlue;
       case MatchType.tournament:
@@ -801,9 +689,9 @@ class _DashboardActivitiesSectionState
     final confirmedCount = match.players
         .where((p) => p.status == PlayerStatus.confirmed)
         .length;
-    final isOrganizer = (widget.currentUserId != null &&
-            match.organizerId == widget.currentUserId) ||
-        _selectedTab == DashboardActivityTab.myMatches;
+    final isOrganizer =
+        (widget.currentUserId != null &&
+        match.organizerId == widget.currentUserId);
 
     return GestureDetector(
       onTap: () {
@@ -834,9 +722,14 @@ class _DashboardActivitiesSectionState
               child: Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
-                      color: _getMatchTypeColor(match.type).withValues(alpha: 0.1),
+                      color: _getMatchTypeColor(
+                        match.type,
+                      ).withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
@@ -850,7 +743,10 @@ class _DashboardActivitiesSectionState
                   if (match.status == MatchStatus.cancelled) ...[
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.error.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(8),
@@ -867,7 +763,10 @@ class _DashboardActivitiesSectionState
                   ] else if (match.status == MatchStatus.completed) ...[
                     const SizedBox(width: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.secondary.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(8),
@@ -885,7 +784,10 @@ class _DashboardActivitiesSectionState
                   const Spacer(),
                   if (isOrganizer) ...[
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.warning.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(8),
@@ -920,9 +822,7 @@ class _DashboardActivitiesSectionState
               padding: const EdgeInsets.only(left: 4),
               child: Text(
                 match.title,
-                style: AppTextStyles.h6.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w600),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -955,11 +855,7 @@ class _DashboardActivitiesSectionState
             // Date, Time & Duration Row
             Row(
               children: [
-                Icon(
-                  Icons.schedule,
-                  size: 16,
-                  color: AppColors.textTertiary,
-                ),
+                Icon(Icons.schedule, size: 16, color: AppColors.textTertiary),
                 const SizedBox(width: 4),
                 Text(
                   '${match.dateTime.day}/${match.dateTime.month} à ${match.dateTime.hour}:${match.dateTime.minute.toString().padLeft(2, '0')}',
@@ -989,11 +885,7 @@ class _DashboardActivitiesSectionState
             // Price Row
             Row(
               children: [
-                Icon(
-                  Icons.euro,
-                  size: 16,
-                  color: AppColors.textTertiary,
-                ),
+                Icon(Icons.euro, size: 16, color: AppColors.textTertiary),
                 const SizedBox(width: 4),
                 Text(
                   '${match.pricePerPlayer.toStringAsFixed(2)} par joueur',
@@ -1012,7 +904,8 @@ class _DashboardActivitiesSectionState
                 if (match.organizerId.isNotEmpty) {
                   Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (context) => PlayerProfileViewScreen(userId: match.organizerId),
+                      builder: (context) =>
+                          PlayerProfileViewScreen(userId: match.organizerId),
                     ),
                   );
                 }
@@ -1028,7 +921,9 @@ class _DashboardActivitiesSectionState
                       color: AppColors.primaryBlue,
                     ),
                     child: ClipOval(
-                      child: match.organizerDisplayAvatar != null && match.organizerDisplayAvatar!.isNotEmpty
+                      child:
+                          match.organizerDisplayAvatar != null &&
+                              match.organizerDisplayAvatar!.isNotEmpty
                           ? Image.network(
                               match.organizerDisplayAvatar!,
                               width: 20,
@@ -1036,15 +931,29 @@ class _DashboardActivitiesSectionState
                               fit: BoxFit.cover,
                               errorBuilder: (_, __, ___) => Center(
                                 child: Text(
-                                  match.organizerDisplayName.isNotEmpty ? match.organizerDisplayName[0].toUpperCase() : 'U',
-                                  style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                  match.organizerDisplayName.isNotEmpty
+                                      ? match.organizerDisplayName[0]
+                                            .toUpperCase()
+                                      : 'U',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ),
                             )
                           : Center(
                               child: Text(
-                                match.organizerDisplayName.isNotEmpty ? match.organizerDisplayName[0].toUpperCase() : 'U',
-                                style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                                match.organizerDisplayName.isNotEmpty
+                                    ? match.organizerDisplayName[0]
+                                          .toUpperCase()
+                                    : 'U',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                     ),
@@ -1074,7 +983,11 @@ class _DashboardActivitiesSectionState
                     ),
                   ),
                   const SizedBox(width: 4),
-                  Icon(Icons.arrow_forward_ios, size: 8, color: AppColors.textTertiary),
+                  Icon(
+                    Icons.arrow_forward_ios,
+                    size: 8,
+                    color: AppColors.textTertiary,
+                  ),
                 ],
               ),
             ),
@@ -1084,4 +997,3 @@ class _DashboardActivitiesSectionState
     );
   }
 }
-

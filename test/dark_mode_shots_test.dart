@@ -16,6 +16,7 @@ import 'package:padel_up/core/theme/app_text_styles.dart';
 import 'package:padel_up/core/theme/app_theme.dart';
 import 'package:padel_up/features/clubs/presentation/clubs_screen.dart';
 import 'package:padel_up/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:padel_up/features/dashboard/presentation/widgets/dashboard_activities_section.dart';
 import 'package:padel_up/features/matches/presentation/matches_screen.dart';
 import 'package:padel_up/features/profile/presentation/profile_screen.dart';
 import 'package:padel_up/features/zone/zone_club_screen.dart';
@@ -141,6 +142,31 @@ void main() {
         ),
     'resa-auto-plus': () => const Scaffold(
           body: SingleChildScrollView(child: Column(children: [AutoBookingHomeCard(), SizedBox(height: 600, child: PlusScreen())])),
+        ),
+    'accueil-parties': () => Scaffold(
+          body: SingleChildScrollView(
+            child: DashboardActivitiesSection(
+              bookings: const [],
+              allMatches: const [],
+              myCreatedMatches: [_match('1', 1, 'open')],
+              joinedMatches: [_match('3', 3, 'open')],
+              availableMatches: [_match('4', 1, 'open'), _match('5', 2, 'open'), _match('1', 1, 'open')],
+              currentUserId: '7',
+              onRefresh: () {},
+            ),
+          ),
+        ),
+    'accueil-vide': () => Scaffold(
+          body: SingleChildScrollView(
+            child: DashboardActivitiesSection(
+              bookings: const [],
+              allMatches: const [],
+              myCreatedMatches: const [],
+              joinedMatches: const [],
+              availableMatches: const [],
+              onRefresh: () {},
+            ),
+          ),
         ),
     'cartes-clubs': () => Scaffold(
           body: ListView(
