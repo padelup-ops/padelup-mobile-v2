@@ -21,9 +21,7 @@ class MatchesScreen extends StatefulWidget {
   State<MatchesScreen> createState() => _MatchesScreenState();
 }
 
-class _MatchesScreenState extends State<MatchesScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tabController;
+class _MatchesScreenState extends State<MatchesScreen> {
   List<MatchModel> _createdMatches = [];
   List<MatchModel> _availableMatches = [];
   List<MatchModel> _joinedMatches = [];
@@ -36,31 +34,29 @@ class _MatchesScreenState extends State<MatchesScreen>
   bool _hasOpenSpotsOnly = false;
   List<String> _availableClubs = [];
 
+  // French day and month names
+  static const List<String> _frenchMonths = [
+    'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
+    'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
+  ];
+
+  static const List<String> _frenchDays = [
+    'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche',
+  ];
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
-    _tabController.addListener(_handleTabSelection);
     _loadMatches();
   }
 
-  @override
-  void dispose() {
-    _tabController.removeListener(_handleTabSelection);
-    _tabController.dispose();
-    super.dispose();
-  }
-
-  void _handleTabSelection() {
-    if (mounted) {
-      setState(() {});
+  /// [silent] : tirer pour rafraîchir, la liste reste affichée pendant le chargement.
+  Future<void> _loadMatches({bool silent = false}) async {
+    if (!silent) {
+      setState(() {
+        _isLoading = true;
+      });
     }
-  }
-
-  Future<void> _loadMatches() async {
-    setState(() {
-      _isLoading = true;
-    });
 
     try {
       // Fetch matches from API in parallel
@@ -78,6 +74,7 @@ class _MatchesScreenState extends State<MatchesScreen>
           .toList();
       clubs.sort();
 
+      if (!mounted) return;
       setState(() {
         _createdMatches = results[0];
         _availableMatches = results[1];
@@ -86,7 +83,7 @@ class _MatchesScreenState extends State<MatchesScreen>
         _isLoading = false;
       });
     } catch (e) {
-      print('Error loading matches: $e');
+      if (!mounted) return;
       setState(() {
         _createdMatches = [];
         _availableMatches = [];
@@ -120,132 +117,435 @@ class _MatchesScreenState extends State<MatchesScreen>
             onPressed: _showFilterDialog,
           ),
         ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: AppColors.primaryBlue,
-          labelColor: AppColors.primaryBlue,
-          unselectedLabelColor: AppColors.textSecondary,
-          labelStyle: AppTextStyles.labelMedium.copyWith(
-            fontWeight: FontWeight.w600,
-          ),
-          unselectedLabelStyle: AppTextStyles.labelMedium,
-          tabs: const [
-            Tab(text: 'Mes matchs'),
-            Tab(text: 'Disponible'),
-            Tab(text: 'Rejoints'),
-          ],
-        ),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : TabBarView(
-              controller: _tabController,
-              children: [
-                _buildMatchList(
-                  _createdMatches,
-                  emptyText: 'Vous n\'avez pas encore créé de matchs',
-                  isCreatedTab: true,
-                ),
-                _buildMatchList(
-                  _applyFilters(_availableMatches),
-                  emptyText: _hasActiveFilters()
-                      ? 'Aucun match trouvé correspondant à vos filtres'
-                      : 'Aucun match disponible à rejoindre',
-                ),
-                _buildMatchList(
-                  _joinedMatches,
-                  emptyText: 'Vous n\'avez pas encore rejoint de matchs',
-                ),
-              ],
-            ),
-      floatingActionButton: (!_isLoading && _tabController.index == 0 && _createdMatches.isEmpty)
-          ? null
-          : Padding(
-              padding: const EdgeInsets.only(bottom: 84),
-              child: FloatingActionButton.extended(
-                onPressed: () {
-                  if (!ProfileCompletionGuard.check(context, actionName: 'créer un match')) {
-                    return;
-                  }
-                  Navigator.of(context)
-                      .push(
-                        MaterialPageRoute(
-                          builder: (context) => const CreateMatchScreen(),
-                        ),
-                      )
-                      .then((_) => _loadMatches()); // Refresh matches after creating
-                },
-                backgroundColor: AppColors.primaryBlue,
-                foregroundColor: AppColors.textOnPrimary,
-                icon: const Icon(Icons.add),
-                label: Text('Créer un match', style: AppTextStyles.buttonMedium),
-              ),
-            ),
-    );
-  }
-
-  Widget _buildMatchList(
-    List<MatchModel> matches, {
-    required String emptyText,
-    bool isCreatedTab = false,
-  }) {
-    if (matches.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: _loadMatches,
-        child: SingleChildScrollView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          child: SizedBox(
-            height: MediaQuery.of(context).size.height - 200,
-            child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.sports_tennis, size: 64, color: AppColors.textTertiary),
-                  const SizedBox(height: 16),
-                  Text(
-                    emptyText,
-                    style: AppTextStyles.h6.copyWith(color: AppColors.textSecondary),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 24),
-                  if (isCreatedTab) ...[
-                    CustomButton(
-                      text: 'Créez votre premier match',
-                      isExpanded: false,
-                      onPressed: () {
-                        if (!ProfileCompletionGuard.check(context, actionName: 'créer un match')) {
-                          return;
-                        }
-                        Navigator.of(context)
-                            .push(
-                              MaterialPageRoute(
-                                builder: (context) => const CreateMatchScreen(),
-                              ),
-                            )
-                            .then((_) => _loadMatches());
-                      },
-                    ),
-                  ],
+          : RefreshIndicator(
+              onRefresh: () => _loadMatches(silent: true),
+              child: CustomScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                slivers: [
+                  // Section 1: Mes prochains matchs
+                  _buildUpcomingSection(),
+                  // Section 2: Matchs à rejoindre
+                  _buildAvailableSection(),
+                  // Section 3: Matchs passés (collapsible)
+                  _buildPastSection(),
+                  // Bottom padding for FAB
+                  const SliverToBoxAdapter(child: SizedBox(height: 100)),
                 ],
               ),
             ),
-          ),
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 84),
+        child: FloatingActionButton.extended(
+          onPressed: () {
+            if (!ProfileCompletionGuard.check(context, actionName: 'créer un match')) {
+              return;
+            }
+            Navigator.of(context)
+                .push(
+                  MaterialPageRoute(
+                    builder: (context) => const CreateMatchScreen(),
+                  ),
+                )
+                .then((_) => _loadMatches()); // Refresh matches after creating
+          },
+          backgroundColor: AppColors.primaryBlue,
+          foregroundColor: AppColors.textOnPrimary,
+          icon: const Icon(Icons.add),
+          label: Text('Créer un match', style: AppTextStyles.buttonMedium),
         ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: _loadMatches,
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 160),
-        physics: const AlwaysScrollableScrollPhysics(),
-        itemCount: matches.length,
-        itemBuilder: (context, index) {
-          return _buildMatchCard(matches[index], isCreatedTab: isCreatedTab);
-        },
       ),
     );
   }
+
+  // ---- Section 1: Mes prochains matchs ----
+
+  Widget _buildUpcomingSection() {
+    final upcomingMatches = _getUpcomingMyMatches();
+
+    return SliverToBoxAdapter(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+              padding: const EdgeInsets.fromLTRB(24, 24, 24, 12),
+              child: Text(
+                'Mes prochains matchs',
+                style: AppTextStyles.h5.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: upcomingMatches.isEmpty
+                ? _buildEmptyUpcomingCard()
+                : Column(
+                    children: upcomingMatches
+                        .map((match) => _buildMyMatchCard(match))
+                        .toList(),
+                  ),
+          ),
+          if (upcomingMatches.isNotEmpty) const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  List<MatchModel> _getUpcomingMyMatches() {
+    final now = DateTime.now();
+    final allMyMatches = <MatchModel>[];
+
+    // Add created matches
+    for (final m in _createdMatches) {
+      if (m.dateTime.isAfter(now) &&
+          m.status != MatchStatus.cancelled &&
+          m.status != MatchStatus.completed) {
+        allMyMatches.add(m);
+      }
+    }
+
+    // Add joined matches (deduplicate by id)
+    final seenIds = allMyMatches.map((m) => m.id).toSet();
+    for (final m in _joinedMatches) {
+      if (!seenIds.contains(m.id) &&
+          m.dateTime.isAfter(now) &&
+          m.status != MatchStatus.cancelled &&
+          m.status != MatchStatus.completed) {
+        allMyMatches.add(m);
+        seenIds.add(m.id);
+      }
+    }
+
+    // Sort by date
+    allMyMatches.sort((a, b) => a.dateTime.compareTo(b.dateTime));
+    return allMyMatches;
+  }
+
+  Widget _buildMyMatchCard(MatchModel match) {
+    final isCreated = _createdMatches.any((m) => m.id == match.id);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: _buildMatchCard(match, isCreatedTab: isCreated),
+    );
+  }
+
+  Widget _buildEmptyUpcomingCard() {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.calendar_month_outlined, size: 48, color: AppColors.textTertiary),
+          const SizedBox(height: 16),
+          Text(
+            'Aucun match à venir',
+            style: AppTextStyles.h6.copyWith(color: AppColors.textSecondary),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Crée ton premier match ou rejoins-en un ci-dessous',
+            style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textTertiary),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 20),
+          CustomButton(
+            text: 'Créer un match',
+            isExpanded: false,
+            onPressed: () {
+              if (!ProfileCompletionGuard.check(context, actionName: 'créer un match')) {
+                return;
+              }
+              Navigator.of(context)
+                  .push(
+                    MaterialPageRoute(
+                      builder: (context) => const CreateMatchScreen(),
+                    ),
+                  )
+                  .then((_) => _loadMatches());
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- Section 2: Matchs à rejoindre ----
+
+  Widget _buildAvailableSection() {
+    final filteredMatches = _applyFilters(_availableMatches);
+    final grouped = _groupByDay(filteredMatches);
+
+    return SliverToBoxAdapter(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 16, 24, 12),
+            child: Text(
+              'Matchs à rejoindre',
+              style: AppTextStyles.h5.copyWith(fontWeight: FontWeight.w600),
+            ),
+          ),
+          _buildFilterChips(),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: filteredMatches.isEmpty
+                ? _buildEmptyAvailableCard()
+                : Column(
+                    children: grouped.entries
+                        .map((entry) => _buildDayGroup(entry.key, entry.value))
+                        .toList(),
+                  ),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFilterChips() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          // Places libres toggle
+          FilterChip(
+            label: Text('Places libres', style: AppTextStyles.labelMedium),
+            selected: _hasOpenSpotsOnly,
+            onSelected: (value) {
+              setState(() {
+                _hasOpenSpotsOnly = value;
+              });
+            },
+            selectedColor: AppColors.primaryBlue.withValues(alpha: 0.15),
+            checkmarkColor: AppColors.primaryBlue,
+            labelStyle: AppTextStyles.labelMedium.copyWith(
+              color: _hasOpenSpotsOnly ? AppColors.primaryBlue : AppColors.textSecondary,
+            ),
+            side: BorderSide(
+              color: _hasOpenSpotsOnly ? AppColors.primaryBlue : AppColors.border,
+            ),
+            backgroundColor: AppColors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          ),
+          // Niveau chip (opens filter dialog)
+          ActionChip(
+            label: Text('Niveau', style: AppTextStyles.labelMedium),
+            avatar: const Icon(Icons.tune, size: 16),
+            onPressed: _showFilterDialog,
+            backgroundColor: AppColors.surface,
+            side: BorderSide(color: AppColors.border),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          ),
+          // Club chip (opens filter dialog)
+          ActionChip(
+            label: Text('Club', style: AppTextStyles.labelMedium),
+            avatar: const Icon(Icons.location_city, size: 16),
+            onPressed: _showFilterDialog,
+            backgroundColor: AppColors.surface,
+            side: BorderSide(color: AppColors.border),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          ),
+          // Effacer chip (only if active filters)
+          if (_hasActiveFilters())
+            ActionChip(
+              label: Text('Effacer', style: AppTextStyles.labelMedium.copyWith(color: AppColors.error)),
+              avatar: Icon(Icons.clear, size: 16, color: AppColors.error),
+              onPressed: () {
+                setState(() {
+                  _selectedMinLevel = null;
+                  _selectedMaxLevel = null;
+                  _selectedClub = null;
+                  _hasOpenSpotsOnly = false;
+                });
+              },
+              backgroundColor: AppColors.error.withValues(alpha: 0.1),
+              side: BorderSide(color: AppColors.error.withValues(alpha: 0.3)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Map<String, List<MatchModel>> _groupByDay(List<MatchModel> matches) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final tomorrow = today.add(const Duration(days: 1));
+
+    final groups = <String, List<MatchModel>>{};
+
+    for (final match in matches) {
+      final matchDate = DateTime(match.dateTime.year, match.dateTime.month, match.dateTime.day);
+      String label;
+      if (matchDate == today) {
+        label = 'Aujourd\'hui';
+      } else if (matchDate == tomorrow) {
+        label = 'Demain';
+      } else {
+        final dayName = _frenchDays[match.dateTime.weekday - 1];
+        final monthName = _frenchMonths[match.dateTime.month - 1];
+        label = '${dayName[0].toUpperCase()}${dayName.substring(1)} ${match.dateTime.day} $monthName';
+      }
+      groups.putIfAbsent(label, () => []).add(match);
+    }
+
+    // Sort matches within each day by time
+    for (final list in groups.values) {
+      list.sort((a, b) => a.dateTime.compareTo(b.dateTime));
+    }
+
+    // Sort groups by date (today first, then tomorrow, then future)
+    final sortedEntries = groups.entries.toList();
+    sortedEntries.sort((a, b) {
+      final aDate = a.value.first.dateTime;
+      final bDate = b.value.first.dateTime;
+      return aDate.compareTo(bDate);
+    });
+
+    return {for (final e in sortedEntries) e.key: e.value};
+  }
+
+  Widget _buildDayGroup(String dayLabel, List<MatchModel> matches) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
+          child: Text(
+            dayLabel,
+            style: AppTextStyles.h6.copyWith(
+              fontWeight: FontWeight.w600,
+              color: AppColors.textSecondary,
+            ),
+          ),
+        ),
+        ...matches.map((match) => Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _buildMatchCard(match, isCreatedTab: false),
+            )),
+      ],
+    );
+  }
+
+  Widget _buildEmptyAvailableCard() {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.cardBorder, width: 1.2),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.search_off, size: 48, color: AppColors.textTertiary),
+          const SizedBox(height: 16),
+          Text(
+            _hasActiveFilters()
+                ? 'Aucun match ne correspond à tes filtres'
+                : 'Aucun match disponible à rejoindre',
+            style: AppTextStyles.h6.copyWith(color: AppColors.textSecondary),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _hasActiveFilters()
+                ? 'Essaie d\'élargir tes critères de recherche'
+                : 'Reviens plus tard, de nouveaux matchs sont ajoutés régulièrement',
+            style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textTertiary),
+            textAlign: TextAlign.center,
+          ),
+          if (_hasActiveFilters()) ...[
+            const SizedBox(height: 20),
+            CustomButton(
+              text: 'Effacer les filtres',
+              isExpanded: false,
+              type: ButtonType.outline,
+              onPressed: () {
+                setState(() {
+                  _selectedMinLevel = null;
+                  _selectedMaxLevel = null;
+                  _selectedClub = null;
+                  _hasOpenSpotsOnly = false;
+                });
+              },
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ---- Section 3: Matchs passés (collapsible) ----
+
+  Widget _buildPastSection() {
+    final pastMatches = _getPastMyMatches();
+    if (pastMatches.isEmpty) return const SliverToBoxAdapter(child: SizedBox.shrink());
+
+    return SliverToBoxAdapter(
+      child: ExpansionTile(
+        initiallyExpanded: false,
+        tilePadding: const EdgeInsets.fromLTRB(24, 8, 24, 8),
+        title: Text(
+          'Matchs passés (${pastMatches.length})',
+          style: AppTextStyles.h5.copyWith(fontWeight: FontWeight.w600),
+        ),
+        iconColor: AppColors.textSecondary,
+        collapsedIconColor: AppColors.textSecondary,
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        children: [
+          ...pastMatches.map((match) {
+            final isCreated = _createdMatches.any((m) => m.id == match.id);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _buildMatchCard(match, isCreatedTab: isCreated),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  List<MatchModel> _getPastMyMatches() {
+    final now = DateTime.now();
+    final allPastMatches = <MatchModel>[];
+
+    // Add created matches
+    for (final m in _createdMatches) {
+      if (m.dateTime.isBefore(now) ||
+          m.status == MatchStatus.cancelled ||
+          m.status == MatchStatus.completed) {
+        allPastMatches.add(m);
+      }
+    }
+
+    // Add joined matches (deduplicate by id)
+    final seenIds = allPastMatches.map((m) => m.id).toSet();
+    for (final m in _joinedMatches) {
+      if (!seenIds.contains(m.id) &&
+          (m.dateTime.isBefore(now) ||
+              m.status == MatchStatus.cancelled ||
+              m.status == MatchStatus.completed)) {
+        allPastMatches.add(m);
+        seenIds.add(m.id);
+      }
+    }
+
+    // Sort by date descending (most recent first)
+    allPastMatches.sort((a, b) => b.dateTime.compareTo(a.dateTime));
+    return allPastMatches;
+  }
+
+  // ---- Existing methods preserved ----
 
   Widget _buildMatchCard(MatchModel match, {bool isCreatedTab = false}) {
     final currentUserId = AuthService.instance.currentUser?.id ?? '';
@@ -295,7 +595,7 @@ class _MatchesScreenState extends State<MatchesScreen>
       );
     }
 
-    // In "My Matches" tab - always show Manage for created matches
+    // In "My Matches" - created matches show Manage
     if (isCreatedTab) {
       return CustomButton(
         text: 'Gérer',
@@ -307,7 +607,7 @@ class _MatchesScreenState extends State<MatchesScreen>
       );
     }
 
-    // In "Joined" tab - show View
+    // In joined matches - show View
     if (isJoined && !isMyMatch) {
       return CustomButton(
         text: 'Voir',
@@ -319,7 +619,7 @@ class _MatchesScreenState extends State<MatchesScreen>
       );
     }
 
-    // In "Available" tab - show Join/Full status
+    // In "Available" - show Join/Full status
     if (match.isFull) {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -370,8 +670,8 @@ class _MatchesScreenState extends State<MatchesScreen>
         ),
         content: Text(
           match.pricePerPlayer <= 0
-              ? 'Êtes-vous sûr de vouloir rejoindre "${match.title}" ?'
-              : 'Êtes-vous sûr de vouloir rejoindre "${match.title}" ?\n\nVous serez facturé €${match.pricePerPlayer.toStringAsFixed(2)} après confirmation.',
+              ? 'Es-tu sûr de vouloir rejoindre "${match.title}" ?'
+              : 'Es-tu sûr de vouloir rejoindre "${match.title}" ?\n\nTu seras facturé €${match.pricePerPlayer.toStringAsFixed(2)} après confirmation.',
           style: AppTextStyles.bodyMedium,
         ),
         actions: [
@@ -450,7 +750,7 @@ class _MatchesScreenState extends State<MatchesScreen>
                 ],
               ),
               content: Text(
-                'Vous avez rejoint le match avec succès. Vous recevrez les détails du match et des rappels.',
+                'Tu as rejoint le match avec succès. Tu recevras les détails du match et des rappels.',
                 style: AppTextStyles.bodyMedium,
               ),
               actions: [
