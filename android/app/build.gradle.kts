@@ -20,7 +20,8 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "com.padelup.padel_up"
-    compileSdk = flutter.compileSdkVersion
+    // 37 : exigé par les bibliothèques AndroidX récentes (androidx.core 1.19). Ne change pas targetSdk.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
