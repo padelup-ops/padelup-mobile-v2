@@ -46,7 +46,7 @@ class ZoneMatch {
 
   /// Le club PadelUp correspondant, ou une erreur avec un message à afficher.
   static Future<ClubModel> register(ZoneClub club) async {
-    if (club.fromGoogle) throw const ZoneMatchException(googleOnly);
+    if (club.foundElsewhere) throw const ZoneMatchException(googleOnly);
     final r = await HttpService.post(endpoint, body: body(club));
     final error = r['error'];
     if (error != null) {

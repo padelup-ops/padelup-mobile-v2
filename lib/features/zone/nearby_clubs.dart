@@ -109,7 +109,7 @@ class NearbyClubs {
       final out = <ClubModel>[];
       final seen = <String>{};
       void add(ZoneClub z) {
-        if (z.fromGoogle && !withGoogle) return; // pas dans le choix du club d'un match (pas encore dans PadelUp)
+        if (z.foundElsewhere && !withGoogle) return; // pas dans le choix du club d'un match (pas encore dans PadelUp)
         if (out.length >= max || !seen.add(z.id)) return;
         if (server.any((c) => ZoneClubService.duplicates(z, c))) return;
         final km = me == null ? 0.0 : ZoneClubService.distanceKm(me.lat, me.lng, z.latitude, z.longitude);
@@ -264,7 +264,7 @@ class NearbyClubs {
     if (!ZoneClub.isZoneId(club.id)) return club;
     final zone = ZoneClubService.instance.byId(club.id);
     if (zone == null) throw const ZoneMatchException('Club introuvable. Réessaie dans un instant.');
-    if (zone.fromGoogle) throw const ZoneMatchException(ZoneMatch.googleOnly);
+    if (zone.foundElsewhere) throw const ZoneMatchException(ZoneMatch.googleOnly);
     return ZoneMatch.register(zone);
   }
 

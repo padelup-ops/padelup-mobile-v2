@@ -188,7 +188,7 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
 
   /// Créer un match dans ce club : il est d'abord ajouté à PadelUp, puis l'écran de création s'ouvre avec ce club.
   Widget _buildCreateMatch() {
-    if (club.fromGoogle) {
+    if (club.foundElsewhere) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
         child: Text(ZoneMatch.googleOnly, style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),

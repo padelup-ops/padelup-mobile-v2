@@ -69,11 +69,18 @@ class ZoneClub {
   /// seulement (les conditions de Google interdisent de garder ses données), jamais dans le fichier embarqué.
   bool get fromGoogle => osmId.startsWith('google/');
 
+  /// Club trouvé sur Playtomic (`playtomic/<identifiant>`), onglet Playtomic de la carte : gardé 3 jours sur le
+  /// téléphone, jamais dans le fichier embarqué. Son site est sa page Playtomic (créneaux, réservation).
+  bool get fromPlaytomic => osmId.startsWith('playtomic/');
+
+  /// Club que seuls Google Maps ou Playtomic connaissent : pas encore dans PadelUp (pas de match possible).
+  bool get foundElsewhere => fromGoogle || fromPlaytomic;
+
   /// Identifiant Google du lieu, pour un club trouvé par Google Maps.
   String get googlePlaceId => fromGoogle ? osmId.substring('google/'.length) : '';
 
   /// Club remplacé par le club OpenStreetMap du même lieu dès qu'OSM le connaît.
-  bool get replaceableByOsm => fromOpenDataFr || fromGoogle;
+  bool get replaceableByOsm => fromOpenDataFr || fromGoogle || fromPlaytomic;
 
   /// Le nom parle de padel (« Padel Station », « Tennis Padel Club »…).
   static bool namesPadel(String name) => RegExp(r'p[aá]d+e?l|paddle', caseSensitive: false).hasMatch(name);
@@ -87,7 +94,9 @@ class ZoneClub {
       ? 'Club repéré dans le Recensement des équipements sportifs (ministère des Sports, Licence Ouverte 2.0).'
       : fromSirene
           ? 'Club repéré dans le répertoire Sirene (INSEE, Licence Ouverte 2.0), à l\'adresse déclarée par l\'exploitant.'
-          : fromGoogle
+          : fromPlaytomic
+              ? 'Club trouvé sur Playtomic.'
+              : fromGoogle
               ? (padelUnconfirmed
                   ? 'Le padel n\'y est pas confirmé : renseigne-toi auprès du club. Infos : Google Maps.'
                   : 'Infos : Google Maps.')

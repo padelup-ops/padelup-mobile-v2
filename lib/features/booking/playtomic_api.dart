@@ -8,8 +8,8 @@ import 'page_fetcher.dart';
 /// Playtomic par son site web (playtomic.com) : leur API mobile est réservée à leur propre app.
 /// - disponibilités : playtomic.com/api/clubs/availability (heures en UTC) ;
 /// - paiement d'un créneau précis : app.playtomic.com/payments (le joueur valide lui-même).
-/// Pas de recherche de clubs : la page de recherche du site n'a pas les résultats (le navigateur les charge ensuite).
-/// Un club est relié par son site, par les joueurs ou par l'équipe PadelUp (voir ClubLinks).
+/// Recherche des clubs d'une zone : page de recherche du site lue dans un navigateur invisible, voir PlaytomicZone.
+/// Un club est aussi relié par son site, par les joueurs ou par l'équipe PadelUp (voir ClubLinks).
 class PlaytomicApi {
   static const site = 'https://playtomic.com';
 

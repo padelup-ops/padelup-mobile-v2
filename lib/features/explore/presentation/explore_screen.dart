@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:geocoding/geocoding.dart' as geo;
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_shadows.dart';
@@ -17,7 +18,9 @@ import '../../../services/location_service.dart';
 import '../../../shared/utils/fuzzy_search_utils.dart';
 import '../../clubs/presentation/club_detail_screen.dart';
 import '../../booking/booking_models.dart';
+import '../../booking/club_links.dart';
 import '../../booking/club_platforms.dart';
+import '../../booking/playtomic_zone.dart';
 import '../../zone/google_places.dart';
 import '../../zone/nearby_clubs.dart';
 import '../../zone/zone_clubs.dart';
@@ -125,7 +128,106 @@ class _ExploreScreenState extends State<ExploreScreen> {
     });
   }
 
+  /// Onglet Playtomic : zones de la carte déjà cherchées sur Playtomic pendant cette visite (carré d'environ 10 km).
+  final Set<String> _playtomicAreas = {};
+  bool _playtomicSearching = false;
+
+  /// Cherche sur Playtomic (page de recherche du site, depuis le téléphone) les clubs des villes de la carte :
+  /// les clubs de la carte trouvés sur Playtomic sont reliés, les autres sont ajoutés à la carte.
+  Future<void> _searchPlaytomic() async {
+    if (_playtomicSearching || !mounted || _platformFilter(_currentFilter) != BookingProvider.playtomic) return;
+    final center = _mapCenter;
+    final area = '${(center.latitude * 10).round()}:${(center.longitude * 10).round()}';
+    if (!_playtomicAreas.add(area)) return;
+    setState(() => _playtomicSearching = true);
+    try {
+      final places = await _placesOnMap(center);
+      final found = await PlaytomicZone.instance.search(
+        places,
+        stop: () => !mounted || _platformFilter(_currentFilter) != BookingProvider.playtomic,
+        onPlace: (clubs) => _applyPlaytomic(clubs, center),
+      );
+      await _applyPlaytomic(found, center);
+    } catch (e) {
+      debugPrint('Recherche Playtomic : $e');
+    } finally {
+      if (mounted) setState(() => _playtomicSearching = false);
+    }
+  }
+
+  /// Les villes de la carte à chercher sur Playtomic : celle du centre (géocodeur du téléphone), puis celles des
+  /// clubs les plus proches du centre.
+  Future<List<String>> _placesOnMap(LatLng center) async {
+    final places = <String>[];
+    try {
+      final marks = await geo
+          .placemarkFromCoordinates(center.latitude, center.longitude)
+          .timeout(const Duration(seconds: 6));
+      final town = marks.map((m) => (m.locality ?? '').trim()).firstWhere((t) => t.isNotEmpty, orElse: () => '');
+      if (town.isNotEmpty) places.add(town);
+    } catch (_) {}
+    final clubs = _allClubsList.where((c) => c.city.trim().isNotEmpty).toList()
+      ..sort((a, b) => _kmFrom(center, a).compareTo(_kmFrom(center, b)));
+    for (final c in clubs) {
+      if (places.length >= PlaytomicZone.maxPlaces) break;
+      final town = c.city.trim();
+      if (!places.any((p) => PlaytomicZone.placeKey(p) == PlaytomicZone.placeKey(town))) places.add(town);
+    }
+    return places;
+  }
+
+  static double _kmFrom(LatLng center, ClubModel c) =>
+      PlaytomicMatch.km(center.latitude, center.longitude, c.latitude, c.longitude);
+
+  /// Clubs trouvés sur Playtomic : ceux de la carte sont reliés (s'ils ne l'étaient pas déjà), les autres, s'ils
+  /// sont situés dans la zone, sont ajoutés à la carte (club « trouvé sur Playtomic »).
+  Future<void> _applyPlaytomic(List<PlaytomicClub> found, LatLng center) async {
+    if (!mounted || found.isEmpty) return;
+    final candidates = _allClubsList
+        .map((c) => (
+              id: c.id,
+              name: c.name,
+              lat: c.latitude,
+              lng: c.longitude,
+              postcode: ZoneClubService.instance.byId(c.id)?.postcode ?? '',
+            ))
+        .toList();
+    final linked = <String>[];
+    final add = <ZoneClub>[];
+    for (final p in found) {
+      final link = ClubLinks.fromWebsite(p.url);
+      if (link == null) continue;
+      final id = PlaytomicMatch.find(p, candidates);
+      if (id != null) {
+        if (_platforms[id] == null && await ClubLinks.instance.get(id) == null) {
+          await ClubLinks.instance.set(id, link);
+          linked.add(id);
+        }
+        continue;
+      }
+      if (p.located && PlaytomicMatch.km(center.latitude, center.longitude, p.lat!, p.lng!) <= 60) {
+        add.add(p.toZoneClub());
+      }
+    }
+    final added = add.isEmpty ? 0 : ZoneClubService.instance.addFound(add);
+    final zone = added > 0
+        ? await _zoneClubsAround(center, _loadedClubsMap.values.where((c) => !ZoneClub.isZoneId(c.id)).toList(), 80)
+        : const <ClubModel>[];
+    if (!mounted || (linked.isEmpty && zone.isEmpty)) return;
+    setState(() {
+      for (final id in linked) {
+        _platforms[id] = BookingProvider.playtomic;
+      }
+      for (final club in zone) {
+        _loadedClubsMap.putIfAbsent(club.id, () => club);
+      }
+    });
+  }
+
   String _platformBanner(BookingProvider platform, int shown) {
+    if (_playtomicSearching && platform == BookingProvider.playtomic) {
+      return 'Je cherche les clubs de la carte sur Playtomic…';
+    }
     if (_platformsBusy) return 'Je cherche les clubs ${platform.label} de la carte…';
     if (_sitesScanning) return 'Je regarde le site des clubs de la carte… ($_sitesDone/$_sitesTotal)';
     final how = platform == BookingProvider.playtomic
@@ -387,6 +489,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
     } else if (platform != null && !_platformsBusy && !_sitesScanning && _sitesToRead.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scanSites());
     }
+    if (platform == BookingProvider.playtomic && !_platformsBusy && !_playtomicSearching && !_isLoading) {
+      final area = '${(_mapCenter.latitude * 10).round()}:${(_mapCenter.longitude * 10).round()}';
+      if (!_playtomicAreas.contains(area)) WidgetsBinding.instance.addPostFrameCallback((_) => _searchPlaytomic());
+    }
     final filteredClubs = _filteredClubs;
     // Height covered at the bottom: the dashboard's floating nav bar (reported
     // as bottom padding via extendBody), or the system safe area when this
@@ -467,7 +573,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ),
                       child: Row(
                         children: [
-                          if (_platformsBusy || _sitesScanning) ...[
+                          if (_platformsBusy || _sitesScanning || (_playtomicSearching && platform == BookingProvider.playtomic)) ...[
                             const SizedBox(
                               width: 12,
                               height: 12,
