@@ -53,3 +53,6 @@ ios/Runner/GoogleService-Info.plist
 ios/Runner.xcworkspace/GoogleService-Info.plist
 lib/firebase_options.dart
 ios/fastlane/
+
+# Captures du mode sombre (test/dark_mode_shots_test.dart)
+test/shots/
