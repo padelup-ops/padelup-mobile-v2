@@ -324,7 +324,7 @@ class _FriendsScreenState extends State<FriendsScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
         bottom: TabBar(
@@ -367,14 +367,14 @@ class _FriendsScreenState extends State<FriendsScreen>
                           hintStyle: AppTextStyles.bodyMedium.copyWith(
                             color: AppColors.textTertiary,
                           ),
-                          prefixIcon: const Icon(
+                          prefixIcon: Icon(
                             Icons.search,
                             color: AppColors.textTertiary,
                             size: 20,
                           ),
                           suffixIcon: _searchController.text.isNotEmpty
                               ? IconButton(
-                                  icon: const Icon(Icons.clear, color: AppColors.textTertiary, size: 18),
+                                  icon: Icon(Icons.clear, color: AppColors.textTertiary, size: 18),
                                   onPressed: () {
                                     _searchController.clear();
                                     _onSearchChanged('');
@@ -385,11 +385,11 @@ class _FriendsScreenState extends State<FriendsScreen>
                           fillColor: AppColors.surface,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: AppColors.border),
+                            borderSide: BorderSide(color: AppColors.border),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(color: AppColors.border),
+                            borderSide: BorderSide(color: AppColors.border),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
@@ -667,7 +667,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                   color: AppColors.textTertiary.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.person_search,
                   color: AppColors.textTertiary,
                   size: 56,
@@ -790,7 +790,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                         const SizedBox(height: 3),
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.location_on_outlined,
                               size: 13,
                               color: AppColors.textTertiary,
@@ -867,7 +867,7 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   Widget _buildSuggestionsFooter(int loadedCount) {
     if (_isLoadingMoreSuggestions) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.symmetric(vertical: 20.0),
         child: Center(
           child: Row(
@@ -945,7 +945,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                   color: AppColors.textTertiary.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.mail_outline,
                   color: AppColors.textTertiary,
                   size: 64,
@@ -1188,7 +1188,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                   const SizedBox(height: 2),
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.schedule,
                         size: 13,
                         color: AppColors.textSecondary,

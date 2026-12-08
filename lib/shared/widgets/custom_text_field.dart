@@ -99,7 +99,7 @@ class _CustomTextFieldState extends State<CustomTextField> {
               color: widget.errorText != null
                   ? AppColors.error
                   : _isFocused
-                      ? AppColors.secondary
+                      ? AppColors.ink
                       : AppColors.textPrimary,
               fontWeight: FontWeight.w600,
             ),
@@ -153,8 +153,8 @@ class _CustomTextFieldState extends State<CustomTextField> {
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
-                borderSide: const BorderSide(
-                  color: AppColors.secondary,
+                borderSide: BorderSide(
+                  color: AppColors.ink,
                   width: 1.5,
                 ),
               ),

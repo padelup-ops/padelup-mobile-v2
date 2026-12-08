@@ -635,7 +635,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ? Text(
                     firstLetter,
                     style: AppTextStyles.h6.copyWith(
-                      color: AppColors.black,
+                      color: AppColors.textOnPrimary,
                       fontWeight: FontWeight.w700,
                     ),
                   )
@@ -667,7 +667,7 @@ class _DashboardScreenState extends State<DashboardScreen>
           Container(
             width: 44,
             height: 44,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: AppColors.surface,
               shape: BoxShape.circle,
               boxShadow: AppShadows.cardShadow,
@@ -681,7 +681,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 isLabelVisible: _unreadNotificationsCount > 0,
                 backgroundColor: AppColors.liveRed,
                 textColor: Colors.white,
-                child: const Icon(
+                child: Icon(
                   Symbols.notifications_rounded,
                   color: AppColors.textPrimary,
                   size: 22,
@@ -830,7 +830,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       child: Center(
         child: Column(
           children: [
-            const Icon(Symbols.stadium_rounded, size: 36, color: AppColors.textSecondary),
+            Icon(Symbols.stadium_rounded, size: 36, color: AppColors.textSecondary),
             const SizedBox(height: 8),
             Text(
               'Aucun club trouvé à proximité',
@@ -1013,14 +1013,14 @@ class _DashboardScreenState extends State<DashboardScreen>
                             Icon(
                               courtBadgeIcon,
                               size: 13,
-                              color: AppColors.black,
+                              color: AppColors.ink,
                             ),
                             const SizedBox(width: 4),
                           ],
                           Text(
                             courtBadgeText,
-                            style: const TextStyle(
-                              color: AppColors.black,
+                            style: TextStyle(
+                              color: AppColors.ink,
                               fontSize: 11.5,
                               fontWeight: FontWeight.w800,
                             ),
@@ -1108,7 +1108,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                           vertical: 7,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppColors.surface,
                           borderRadius: BorderRadius.circular(18),
                           boxShadow: [
                             BoxShadow(
@@ -1118,10 +1118,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                             ),
                           ],
                         ),
-                        child: const Text(
+                        child: Text(
                           'Réserver',
                           style: TextStyle(
-                            color: AppColors.black,
+                            color: AppColors.ink,
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
                           ),

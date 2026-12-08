@@ -328,7 +328,7 @@ class _DashboardActivitiesSectionState
                         child: Text(
                           '$count',
                           style: TextStyle(
-                            color: isSelected ? AppColors.black : AppColors.textPrimary,
+                            color: isSelected ? AppColors.ink : AppColors.textPrimary,
                             fontWeight: FontWeight.w800,
                             fontSize: 10,
                           ),
@@ -376,7 +376,7 @@ class _DashboardActivitiesSectionState
                     color: isSelected ? AppColors.black : AppColors.inputFill,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: isSelected ? AppColors.black : AppColors.cardBorder,
+                      color: isSelected ? AppColors.ink : AppColors.cardBorder,
                       width: 1.2,
                     ),
                     boxShadow: isSelected ? AppShadows.cardShadow : null,
@@ -432,7 +432,7 @@ class _DashboardActivitiesSectionState
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: isSelected
-                        ? AppColors.black
+                        ? AppColors.ink
                         : (hasEvent ? AppColors.primaryLime : AppColors.cardBorder),
                     width: hasEvent && !isSelected ? 1.5 : 1.2,
                   ),
@@ -619,14 +619,14 @@ class _DashboardActivitiesSectionState
           Container(
             width: 46,
             height: 46,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               color: AppColors.inputFill,
               shape: BoxShape.circle,
             ),
             child: Icon(
               icon,
               size: 24,
-              color: AppColors.black,
+              color: AppColors.ink,
             ),
           ),
           const SizedBox(height: 12),
@@ -734,9 +734,9 @@ class _DashboardActivitiesSectionState
               color: AppColors.inputFill,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: const Icon(
+            child: Icon(
               Symbols.sports_tennis_rounded,
-              color: AppColors.black,
+              color: AppColors.ink,
               size: 24,
             ),
           ),
@@ -875,7 +875,7 @@ class _DashboardActivitiesSectionState
                       child: Text(
                         'TERMINÉ',
                         style: AppTextStyles.labelSmall.copyWith(
-                          color: AppColors.secondary,
+                          color: AppColors.ink,
                           fontWeight: FontWeight.w700,
                           fontSize: 10,
                         ),
@@ -932,7 +932,7 @@ class _DashboardActivitiesSectionState
             // Location Row
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.location_on,
                   size: 16,
                   color: AppColors.textTertiary,
@@ -955,7 +955,7 @@ class _DashboardActivitiesSectionState
             // Date, Time & Duration Row
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.schedule,
                   size: 16,
                   color: AppColors.textTertiary,
@@ -969,7 +969,7 @@ class _DashboardActivitiesSectionState
                 ),
                 if (match.duration.inMinutes > 0) ...[
                   const SizedBox(width: 12),
-                  const Icon(
+                  Icon(
                     Icons.timer_outlined,
                     size: 16,
                     color: AppColors.textTertiary,
@@ -989,7 +989,7 @@ class _DashboardActivitiesSectionState
             // Price Row
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.euro,
                   size: 16,
                   color: AppColors.textTertiary,
@@ -1074,7 +1074,7 @@ class _DashboardActivitiesSectionState
                     ),
                   ),
                   const SizedBox(width: 4),
-                  const Icon(Icons.arrow_forward_ios, size: 8, color: AppColors.textTertiary),
+                  Icon(Icons.arrow_forward_ios, size: 8, color: AppColors.textTertiary),
                 ],
               ),
             ),

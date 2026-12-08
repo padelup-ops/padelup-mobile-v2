@@ -77,14 +77,14 @@ class QuickStatsCard extends StatelessWidget {
       children: [
         Icon(
           icon,
-          color: AppColors.black,
+          color: AppColors.ink,
           size: 24,
         ),
         const SizedBox(height: 6),
         Text(
           value,
           style: AppTextStyles.h6.copyWith(
-            color: AppColors.black,
+            color: AppColors.ink,
             fontWeight: FontWeight.w800,
           ),
         ),

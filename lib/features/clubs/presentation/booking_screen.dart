@@ -45,7 +45,7 @@ class _BookingScreenState extends State<BookingScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -93,9 +93,9 @@ class _BookingScreenState extends State<BookingScreen> {
                     : null,
               ),
               child: (widget.club.images.isEmpty && (widget.club.primaryPhoto == null || widget.club.primaryPhoto!.isEmpty))
-                  ? const Icon(
+                  ? Icon(
                       Symbols.sports_tennis_rounded,
-                      color: AppColors.black,
+                      color: AppColors.ink,
                       size: 26,
                     )
                   : null,
@@ -236,14 +236,14 @@ class _BookingScreenState extends State<BookingScreen> {
                     children: [
                       Container(
                         padding: const EdgeInsets.all(16),
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           color: AppColors.inputFill,
                           shape: BoxShape.circle,
                         ),
-                        child: const Icon(
+                        child: Icon(
                           Symbols.sports_tennis_rounded,
                           size: 36,
-                          color: AppColors.black,
+                          color: AppColors.ink,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -283,7 +283,7 @@ class _BookingScreenState extends State<BookingScreen> {
                           color: AppColors.surface,
                           borderRadius: BorderRadius.circular(18),
                           border: Border.all(
-                            color: isSelected ? AppColors.black : AppColors.cardBorder,
+                            color: isSelected ? AppColors.ink : AppColors.cardBorder,
                             width: isSelected ? 2 : 1.2,
                           ),
                           boxShadow: isSelected ? AppShadows.elevatedCardShadow : AppShadows.cardShadow,
@@ -299,7 +299,7 @@ class _BookingScreenState extends State<BookingScreen> {
                               ),
                               child: Icon(
                                 court.isIndoor ? Symbols.roofing_rounded : Symbols.wb_sunny_rounded,
-                                color: AppColors.black,
+                                color: AppColors.ink,
                                 size: 22,
                               ),
                             ),
@@ -338,7 +338,7 @@ class _BookingScreenState extends State<BookingScreen> {
                                     '${court.pricePerHour.toInt()} €/h',
                                     style: AppTextStyles.labelMedium.copyWith(
                                       fontWeight: FontWeight.bold,
-                                      color: AppColors.black,
+                                      color: AppColors.ink,
                                     ),
                                   ),
                                 ),
@@ -349,7 +349,7 @@ class _BookingScreenState extends State<BookingScreen> {
                               Container(
                                 width: 22,
                                 height: 22,
-                                decoration: const BoxDecoration(
+                                decoration: BoxDecoration(
                                   color: AppColors.black,
                                   shape: BoxShape.circle,
                                 ),
@@ -511,7 +511,7 @@ class _BookingScreenState extends State<BookingScreen> {
                     value,
                     style: AppTextStyles.labelLarge.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: AppColors.black,
+                      color: AppColors.textOnPrimary,
                     ),
                   ),
                 )
@@ -647,7 +647,7 @@ class _BookingScreenState extends State<BookingScreen> {
             children: [
               Icon(
                 Icons.check_circle,
-                color: AppColors.secondary,
+                color: AppColors.ink,
                 size: 28,
               ),
               const SizedBox(width: 12),

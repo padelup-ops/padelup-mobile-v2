@@ -209,7 +209,7 @@ class _RegisterVerificationScreenState extends State<RegisterVerificationScreen>
           backgroundColor: Colors.transparent,
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(
+            icon: Icon(
               Icons.arrow_back_ios,
               color: AppColors.textPrimary,
             ),
@@ -248,7 +248,7 @@ class _RegisterVerificationScreenState extends State<RegisterVerificationScreen>
                         hint: 'Entrez le code à 6 chiffres',
                         controller: _codeController,
                         keyboardType: TextInputType.number,
-                        prefixIcon: const Icon(
+                        prefixIcon: Icon(
                           Icons.lock_clock_outlined,
                           color: AppColors.textTertiary,
                           size: 20,

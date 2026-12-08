@@ -5,14 +5,16 @@ import 'app_text_styles.dart';
 
 class AppTheme {
   static ThemeData get lightTheme {
+    final dark = AppColors.isDark;
+    final brightness = dark ? Brightness.dark : Brightness.light;
     return ThemeData(
       useMaterial3: true,
-      brightness: Brightness.light,
+      brightness: brightness,
       
       // Color Scheme
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
-        brightness: Brightness.light,
+        brightness: brightness,
         primary: AppColors.primary,
         onPrimary: AppColors.textOnPrimary, // Black text on lime green!
         secondary: AppColors.secondary,     // Black
@@ -34,10 +36,7 @@ class AppTheme {
           fontWeight: FontWeight.w700,
           color: AppColors.textPrimary,
         ),
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-        ),
+        systemOverlayStyle: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       ),
       
       // Scaffold Background (Always #FFFFFF)
@@ -49,7 +48,7 @@ class AppTheme {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
-          side: const BorderSide(color: AppColors.cardBorder, width: 1.2),
+          side: BorderSide(color: AppColors.cardBorder, width: 1.2),
         ),
         margin: EdgeInsets.zero,
       ),
@@ -75,14 +74,14 @@ class AppTheme {
       // Outlined Button Theme: Black Outline Pill
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.secondary,
-          side: const BorderSide(color: AppColors.secondary, width: 1.5),
+          foregroundColor: AppColors.ink,
+          side: BorderSide(color: AppColors.ink, width: 1.5),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(28),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
           textStyle: AppTextStyles.buttonMedium.copyWith(
-            color: AppColors.secondary,
+            color: AppColors.ink,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -91,13 +90,13 @@ class AppTheme {
       // Text Button Theme
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: AppColors.secondary,
+          foregroundColor: AppColors.ink,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           textStyle: AppTextStyles.buttonMedium.copyWith(
-            color: AppColors.secondary,
+            color: AppColors.ink,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -117,7 +116,7 @@ class AppTheme {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: AppColors.secondary, width: 1.5),
+          borderSide: BorderSide(color: AppColors.ink, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
@@ -164,7 +163,7 @@ class AppTheme {
       ),
       
       // Divider Theme
-      dividerTheme: const DividerThemeData(
+      dividerTheme: DividerThemeData(
         color: AppColors.divider,
         thickness: 1,
         space: 1,
@@ -181,7 +180,7 @@ class AppTheme {
       ),
       
       // Bottom Sheet Theme
-      bottomSheetTheme: const BottomSheetThemeData(
+      bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: AppColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
@@ -189,7 +188,7 @@ class AppTheme {
       ),
       
       // Progress Indicator Theme
-      progressIndicatorTheme: const ProgressIndicatorThemeData(
+      progressIndicatorTheme: ProgressIndicatorThemeData(
         color: AppColors.primary,
         linearTrackColor: AppColors.divider,
         circularTrackColor: AppColors.divider,
@@ -216,50 +215,9 @@ class AppTheme {
         ),
       );
   
-  static ThemeData get darkTheme {
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.dark,
-      
-      // Color Scheme
-      colorScheme: ColorScheme.fromSeed(
-        seedColor: AppColors.primary,
-        brightness: Brightness.dark,
-        primary: AppColors.primary,
-        onPrimary: AppColors.textOnPrimary,
-        secondary: AppColors.secondary,
-        onSecondary: Colors.white,
-        surface: AppColors.darkCardBackground,
-        onSurface: AppColors.darkTextPrimary,
-        error: AppColors.error,
-        onError: Colors.white,
-      ),
-      
-      scaffoldBackgroundColor: AppColors.darkBackground,
-      
-      appBarTheme: AppBarTheme(
-        backgroundColor: Colors.transparent,
-        foregroundColor: AppColors.darkTextPrimary,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        titleTextStyle: AppTextStyles.h5.copyWith(color: AppColors.darkTextPrimary),
-        systemOverlayStyle: const SystemUiOverlayStyle(
-          statusBarBrightness: Brightness.dark,
-          statusBarIconBrightness: Brightness.light,
-        ),
-      ),
-      
-      cardTheme: CardThemeData(
-        color: AppColors.darkCardBackground,
-        elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide.none,
-        ),
-        margin: EdgeInsets.zero,
-      ),
+  /// Thème du mode en cours (AppColors.isDark), clair ou sombre : mêmes formes, couleurs du mode.
+  static ThemeData get current => lightTheme;
 
-      snackBarTheme: _snackBarTheme,
-    );
-  }
+  /// Gardé pour compatibilité : le thème suit AppColors.isDark.
+  static ThemeData get darkTheme => lightTheme;
 }

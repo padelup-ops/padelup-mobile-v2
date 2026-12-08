@@ -231,7 +231,7 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -316,7 +316,7 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
                 color: AppColors.textTertiary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.person_off_outlined,
                 color: AppColors.textTertiary,
                 size: 48,
@@ -414,7 +414,7 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
             ),
             child: Container(
               padding: const EdgeInsets.all(4),
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: AppColors.surface,
               ),
@@ -498,10 +498,10 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
-                  color: (user.rightHanded ? AppColors.primaryBlue : AppColors.secondary).withValues(alpha: 0.1),
+                  color: (user.rightHanded ? AppColors.primaryBlue : AppColors.ink).withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: (user.rightHanded ? AppColors.primaryBlue : AppColors.secondary).withValues(alpha: 0.2),
+                    color: (user.rightHanded ? AppColors.primaryBlue : AppColors.ink).withValues(alpha: 0.2),
                   ),
                 ),
                 child: Row(
@@ -509,14 +509,14 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
                   children: [
                     Icon(
                       Icons.sports_tennis_outlined,
-                      color: user.rightHanded ? AppColors.primaryBlue : AppColors.secondary,
+                      color: user.rightHanded ? AppColors.primaryBlue : AppColors.ink,
                       size: 14,
                     ),
                     const SizedBox(width: 4),
                     Text(
                       user.rightHanded ? 'À droite' : 'À gauche',
                       style: AppTextStyles.labelMedium.copyWith(
-                        color: user.rightHanded ? AppColors.primaryBlue : AppColors.secondary,
+                        color: user.rightHanded ? AppColors.primaryBlue : AppColors.ink,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -617,7 +617,7 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
             onPressed: null,
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.textSecondary,
-              side: const BorderSide(color: AppColors.border),
+              side: BorderSide(color: AppColors.border),
               padding: const EdgeInsets.symmetric(vertical: 12),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(12),
@@ -1000,7 +1000,7 @@ class _PlayerProfileViewScreenState extends State<PlayerProfileViewScreen> {
               color: AppColors.inputFill,
               borderRadius: BorderRadius.circular(14),
             ),
-            child: Icon(icon, color: AppColors.black, size: 26),
+            child: Icon(icon, color: AppColors.ink, size: 26),
           ),
           const SizedBox(height: 12),
           Text(

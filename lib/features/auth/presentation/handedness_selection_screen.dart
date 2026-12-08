@@ -110,7 +110,7 @@ class _HandednessSelectionScreenState extends State<HandednessSelectionScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
         title: Text(
@@ -232,7 +232,7 @@ class _HandednessSelectionScreenState extends State<HandednessSelectionScreen>
           color: AppColors.surface,
           borderRadius: BorderRadius.circular(24),
           border: Border.all(
-            color: isSelected ? AppColors.black : AppColors.cardBorder,
+            color: isSelected ? AppColors.ink : AppColors.cardBorder,
             width: isSelected ? 2.5 : 1.2,
           ),
           boxShadow: isSelected ? AppShadows.elevatedCardShadow : AppShadows.cardShadow,

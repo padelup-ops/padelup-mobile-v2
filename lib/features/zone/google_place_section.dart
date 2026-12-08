@@ -94,7 +94,7 @@ class _GooglePlaceSectionState extends State<GooglePlaceSection> {
                 width: 240,
                 height: 160,
                 color: AppColors.chipBackground,
-                child: const Icon(Icons.image_not_supported_outlined, color: AppColors.textTertiary),
+                child: Icon(Icons.image_not_supported_outlined, color: AppColors.textTertiary),
               ),
             ),
           ),
@@ -155,7 +155,7 @@ class _GooglePlaceSectionState extends State<GooglePlaceSection> {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.schedule, size: 16, color: AppColors.textSecondary),
+                  Icon(Icons.schedule, size: 16, color: AppColors.textSecondary),
                   const SizedBox(width: 6),
                   Text('Horaires', style: AppTextStyles.labelMedium),
                   Icon(_hoursOpen ? Icons.expand_less : Icons.expand_more, size: 18, color: AppColors.textSecondary),

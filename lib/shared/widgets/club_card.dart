@@ -195,7 +195,7 @@ class ClubCard extends StatelessWidget {
                       // Location Row
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Symbols.location_on_rounded,
                             size: 14,
                             color: AppColors.textTertiary,
@@ -252,7 +252,7 @@ class ClubCard extends StatelessWidget {
                                       children: [
                                         TextSpan(
                                           text: '${minPrice.toInt()} $currency',
-                                          style: const TextStyle(
+                                          style: TextStyle(
                                             color: AppColors.textPrimary,
                                             fontSize: 14.5,
                                             fontWeight: FontWeight.w800,
@@ -295,7 +295,7 @@ class ClubCard extends StatelessWidget {
                                 const SizedBox(width: 2),
                                 Text(
                                   rating.toStringAsFixed(1),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: AppColors.textPrimary,
                                     fontSize: 12,
                                     fontWeight: FontWeight.w700,

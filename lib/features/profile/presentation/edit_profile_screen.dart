@@ -202,7 +202,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
         height: MediaQuery.of(context).size.height * 0.7,
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           color: AppColors.background,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
@@ -346,7 +346,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setModalState) => Container(
           height: MediaQuery.of(context).size.height * 0.85,
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: AppColors.background,
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),
@@ -369,7 +369,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 child: Row(
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary, size: 20),
+                      icon: Icon(Icons.arrow_back_ios, color: AppColors.textPrimary, size: 20),
                       onPressed: () {
                         Navigator.pop(context);
                         _showAvatarOptions();
@@ -490,7 +490,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                                         );
                                       },
                                       errorBuilder: (context, error, stackTrace) {
-                                        return const Icon(
+                                        return Icon(
                                           Icons.person,
                                           color: AppColors.textTertiary,
                                           size: 32,
@@ -573,7 +573,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   ],
                 ),
               ),
-              const Icon(
+              Icon(
                 Icons.arrow_forward_ios,
                 color: AppColors.textTertiary,
                 size: 16,
@@ -642,7 +642,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       );
                     },
                     errorBuilder: (context, error, stackTrace) {
-                      return const Icon(Icons.person, color: AppColors.textTertiary);
+                      return Icon(Icons.person, color: AppColors.textTertiary);
                     },
                   ),
                 ),
@@ -675,7 +675,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   size: 20,
                 )
               else
-                const Icon(
+                Icon(
                   Icons.arrow_forward_ios,
                   color: AppColors.textTertiary,
                   size: 16,
@@ -710,7 +710,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -823,7 +823,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               controller: _nameController,
               label: 'Nom',
               hint: 'Entrez votre nom',
-              prefixIcon: const Icon(Icons.person_outline, color: AppColors.textSecondary),
+              prefixIcon: Icon(Icons.person_outline, color: AppColors.textSecondary),
               validator: (value) {
                 if (value == null || value.trim().isEmpty) {
                   return 'Veuillez saisir votre nom.';
@@ -860,7 +860,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               controller: _bioController,
               label: 'Bio',
               hint: 'Parlez-nous de vous',
-              prefixIcon: const Icon(Icons.info_outline, color: AppColors.textSecondary),
+              prefixIcon: Icon(Icons.info_outline, color: AppColors.textSecondary),
               maxLines: 4,
               maxLength: 500,
               showCounter: true,

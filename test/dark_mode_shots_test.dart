@@ -1,0 +1,184 @@
+// Captures des écrans principaux en mode clair et sombre, pour vérifier que tout reste lisible.
+// Lancer : flutter test test/dark_mode_shots_test.dart --update-goldens --tags shots
+// Les images arrivent dans test/shots/ (non suivies par git).
+@Tags(['shots'])
+library;
+
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:padel_up/core/theme/app_colors.dart';
+import 'package:padel_up/core/theme/app_text_styles.dart';
+import 'package:padel_up/core/theme/app_theme.dart';
+import 'package:padel_up/features/clubs/presentation/clubs_screen.dart';
+import 'package:padel_up/features/dashboard/presentation/dashboard_screen.dart';
+import 'package:padel_up/features/matches/presentation/matches_screen.dart';
+import 'package:padel_up/features/profile/presentation/profile_screen.dart';
+import 'package:padel_up/features/zone/zone_club_screen.dart';
+import 'package:padel_up/features/zone/zone_clubs.dart';
+import 'package:padel_up/features/autobook/auto_screens.dart';
+import 'package:padel_up/features/plus/plus_screen.dart';
+import 'package:padel_up/shared/models/club_model.dart';
+import 'package:padel_up/shared/models/match_model.dart';
+import 'package:padel_up/shared/widgets/match_card.dart';
+import 'package:padel_up/shared/widgets/club_card.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+Future<void> _font(String family, List<String> files) async {
+  final loader = FontLoader(family);
+  for (final f in files) {
+    loader.addFont(File(f).readAsBytes().then((b) => ByteData.view(b.buffer)));
+  }
+  await loader.load();
+}
+
+ClubModel _club(String id, String name, String city, double km) => ClubModel(
+      id: id,
+      name: name,
+      address: '1 rue du Padel',
+      city: city,
+      latitude: 50.63,
+      longitude: 3.06,
+      images: const [],
+      rating: 0,
+      reviewCount: 0,
+      courts: const [],
+      openingHours: const {},
+      amenities: const ['Intérieur'],
+      contact: ContactInfo(phone: '', email: '', website: null, reservationLink: null),
+      priceRange: PriceRange(min: 0, max: 0, currency: 'EUR'),
+      distance: km,
+    );
+
+MatchModel _match(String id, int inDays, String status, {List<int> winners = const []}) => MatchModel.fromJson({
+      'id': id,
+      'title': 'Match du soir',
+      'dateTime': DateTime.now().add(Duration(days: inDays, hours: 2)).toIso8601String(),
+      'status': status,
+      'type': 'casual',
+      'maxPlayers': 4,
+      'minSkillLevel': 3,
+      'maxSkillLevel': 5,
+      'pricePerPlayer': 12,
+      'organizerId': '7',
+      'organizer_name': 'Hamza',
+      'players': [
+        {'userId': '7', 'name': 'Hamza', 'team': 'A', 'position': 0},
+        {'userId': '8', 'name': 'Lina', 'team': 'B', 'position': 0},
+      ],
+      'winnerIds': winners,
+      'payment': {'totalAmount': 48, 'currency': 'EUR', 'status': 'pending'},
+      'location': {'clubName': 'PadelBreak', 'courtName': 'Terrain 2', 'address': 'Bondues', 'latitude': 50.7, 'longitude': 3.09},
+    });
+
+void main() {
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'] ?? '';
+  final home = Platform.environment['HOME'] ?? '/root';
+
+  setUpAll(() async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    GoogleFonts.config.allowRuntimeFetching = false;
+    AppTextStyles.useGoogleFonts = false;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    for (final ch in [
+      'plugins.it_nomads.com/flutter_secure_storage',
+      'flutter/platform_views',
+      'plugins.flutter.io/firebase_analytics',
+      'flutter.baseflow.com/geolocator',
+    ]) {
+      messenger.setMockMethodCallHandler(MethodChannel(ch), (call) async => null);
+    }
+    SharedPreferences.setMockInitialValues({});
+    await initializeDateFormatting('fr_FR');
+    final roboto = '$flutterRoot/bin/cache/artifacts/material_fonts';
+    await _font('Roboto', ['$roboto/Roboto-Regular.ttf', '$roboto/Roboto-Medium.ttf', '$roboto/Roboto-Bold.ttf', '$roboto/Roboto-Black.ttf']);
+    await _font('MaterialIcons', ['$roboto/MaterialIcons-Regular.otf']);
+    final symbols = Directory('$home/.pub-cache/hosted/pub.dev')
+        .listSync()
+        .whereType<Directory>()
+        .where((d) => d.path.contains('material_symbols_icons-'))
+        .map((d) => d.path)
+        .firstOrNull;
+    if (symbols != null) {
+      await _font('packages/material_symbols_icons/MaterialSymbolsOutlined', ['$symbols/lib/fonts/MaterialSymbolsOutlined.ttf']);
+      await _font('packages/material_symbols_icons/MaterialSymbolsRounded', ['$symbols/lib/fonts/MaterialSymbolsRounded.ttf']);
+    }
+  });
+
+  final screens = <String, Widget Function()>{
+    'accueil': () => const DashboardScreen(),
+    'clubs': () => const ClubsScreen(),
+    'matchs': () => const MatchesScreen(),
+    'profil': () => const ProfileScreen(),
+    'fiche-club': () => const ZoneClubScreen(
+          club: ZoneClub(
+            osmId: 'way/1',
+            name: 'PadelBreak Lille Bondues',
+            latitude: 50.70,
+            longitude: 3.09,
+            courts: 6,
+            indoor: 6,
+            city: 'Bondues',
+            postcode: '59910',
+            street: '1 rue du Sport',
+            country: 'FR',
+          ),
+          distanceKm: 7.2,
+        ),
+    'cartes-matchs': () => Scaffold(
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              MatchCard(match: _match('1', 1, 'open'), currentUserId: '7'),
+              const SizedBox(height: 12),
+              MatchCard(match: _match('2', -2, 'completed', winners: [7]), currentUserId: '7'),
+            ],
+          ),
+        ),
+    'resa-auto-plus': () => const Scaffold(
+          body: SingleChildScrollView(child: Column(children: [AutoBookingHomeCard(), SizedBox(height: 600, child: PlusScreen())])),
+        ),
+    'cartes-clubs': () => Scaffold(
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              ClubCard(club: _club('1', 'Caramel padel club', 'Croix', 3.5)),
+              const SizedBox(height: 12),
+              ClubCard(club: _club('2', 'PadelBreak', 'Bondues', 7.2)),
+            ],
+          ),
+        ),
+  };
+
+  for (final dark in [false, true]) {
+    for (final e in screens.entries) {
+      testWidgets('${e.key} ${dark ? 'sombre' : 'clair'}', (tester) async {
+        AppColors.isDark = dark;
+        await tester.binding.setSurfaceSize(const Size(390, 844));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final errors = <Object>[];
+        final old = FlutterError.onError;
+        FlutterError.onError = (d) => errors.add(d.exception);
+        try {
+          await tester.pumpWidget(MaterialApp(debugShowCheckedModeBanner: false, theme: AppTheme.current, home: e.value()));
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 500));
+          }
+          for (final e in errors.take(2)) {
+            // ignore: avoid_print
+            print('ERREUR ${e.toString().split('\n').take(3).join(' | ')}');
+          }
+          await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/${e.key}-${dark ? 'sombre' : 'clair'}.png'));
+        } finally {
+          FlutterError.onError = old;
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump(const Duration(seconds: 5));
+        }
+      });
+    }
+  }
+}

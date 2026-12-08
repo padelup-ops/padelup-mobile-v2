@@ -276,7 +276,7 @@ class PlusStatusTile extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(child: Text(text, style: AppTextStyles.labelMedium)),
                   if (!a.subscribed) Text('PadelUp+', style: AppTextStyles.labelMedium.copyWith(fontWeight: FontWeight.w800)),
-                  const Icon(Icons.chevron_right, size: 18, color: AppColors.textTertiary),
+                  Icon(Icons.chevron_right, size: 18, color: AppColors.textTertiary),
                 ]),
               ),
             ),
