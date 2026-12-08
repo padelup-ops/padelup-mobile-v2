@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,9 +12,14 @@ enum AppearanceMode {
   light('Clair'),
   dark('Sombre');
 
-  final String label;
-  const AppearanceMode(this.label);
+  final String _label;
+  const AppearanceMode(this._label);
+
+  /// « Selon le téléphone » sur Android.
+  String get label => this == system && _android ? 'Selon le téléphone' : _label;
 }
+
+bool get _android => defaultTargetPlatform == TargetPlatform.android;
 
 /// Mode clair ou sombre de toute l'app. Au changement (réglage ou iPhone), les couleurs d'AppColors changent, la racine
 /// de l'app se reconstruit avec le thème du mode, puis tous les écrans ouverts sont redessinés (sans perdre où l'on est).
@@ -113,7 +119,7 @@ class _AppearanceSheet extends StatelessWidget {
                 Text('Apparence', style: AppTextStyles.h5),
                 const SizedBox(height: 6),
                 Text(
-                  'Mode sombre, mode clair, ou comme ton iPhone.',
+                  'Mode sombre, mode clair, ou comme ton ${_android ? 'téléphone' : 'iPhone'}.',
                   style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 16),
