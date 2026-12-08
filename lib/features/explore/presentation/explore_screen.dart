@@ -21,6 +21,7 @@ import '../../booking/booking_models.dart';
 import '../../booking/club_links.dart';
 import '../../booking/club_platforms.dart';
 import '../../booking/playtomic_zone.dart';
+import '../../clubs/club_photos.dart';
 import '../../zone/google_places.dart';
 import '../../zone/nearby_clubs.dart';
 import '../../zone/zone_clubs.dart';
@@ -198,6 +199,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       final link = ClubLinks.fromWebsite(p.url);
       if (link == null) continue;
       final id = PlaytomicMatch.find(p, candidates);
+      if (p.image.isNotEmpty) ClubWebPhotos.instance.remember(id ?? p.toZoneClub().id, p.image);
       if (id != null) {
         if (_platforms[id] == null && await ClubLinks.instance.get(id) == null) {
           await ClubLinks.instance.set(id, link);

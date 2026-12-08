@@ -6,6 +6,7 @@ import '../../core/theme/app_text_styles.dart';
 import '../models/club_model.dart';
 import '../models/club_real_data.dart';
 import '../../features/zone/zone_clubs.dart';
+import '../../features/clubs/club_photos.dart';
 
 class ClubCard extends StatelessWidget {
   final ClubModel club;
@@ -21,10 +22,6 @@ class ClubCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final photoUrl = club.primaryPhoto != null && club.primaryPhoto!.isNotEmpty
-        ? club.primaryPhoto!
-        : (club.images.isNotEmpty ? club.images.first : null);
-
     // Dynamic indoor/outdoor identification from DB courts & amenities
     final hasIndoor = club.courts.any((c) => c.isIndoor);
     final hasOutdoor = club.courts.any((c) => !c.isIndoor);
@@ -121,14 +118,8 @@ class ClubCard extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        photoUrl != null
-                            ? Image.network(
-                                photoUrl,
-                                fit: BoxFit.cover,
-                                errorBuilder: (context, error, stackTrace) => _buildFallbackImage(),
-                              )
-                            // Photo du club ajoutée dans PadelUp (dashboard), sinon le visuel du club.
-                            : _buildFallbackImage(),
+                        // Photo du club (dashboard, joueurs, site du club), sinon un terrain dessiné.
+                        ClubPhoto(club: club),
 
                         // Top-left dark badge: Indoor / Outdoor
                         if (courtBadgeText != null)
@@ -316,16 +307,4 @@ class ClubCard extends StatelessWidget {
     );
   }
 
-  Widget _buildFallbackImage() {
-    return Container(
-      color: AppColors.inputFill,
-      child: Center(
-        child: Icon(
-          Symbols.sports_tennis_rounded,
-          color: AppColors.primaryBlue.withValues(alpha: 0.5),
-          size: 38,
-        ),
-      ),
-    );
-  }
 }

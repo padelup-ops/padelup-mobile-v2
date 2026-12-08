@@ -42,6 +42,7 @@ import '../../season/seasons.dart';
 import '../../../shared/models/club_real_data.dart';
 import '../../autobook/auto_screens.dart';
 import '../../update/update_checker.dart';
+import '../../clubs/club_photos.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -804,18 +805,6 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  Widget _buildClubFallbackImage() {
-    return Container(
-      color: const Color(0xFF1E293B),
-      child: const Center(
-        child: Icon(
-          Symbols.sports_tennis_rounded,
-          size: 48,
-          color: AppColors.primaryLime,
-        ),
-      ),
-    );
-  }
 
   Widget _buildEmptyClubsState() {
     return Container(
@@ -843,10 +832,6 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Widget _buildClubCard(ClubModel club) {
-    final photoUrl = club.primaryPhoto != null && club.primaryPhoto!.isNotEmpty
-        ? club.primaryPhoto!
-        : (club.images.isNotEmpty ? club.images.first : null);
-
     // Dynamic indoor/outdoor identification strictly based on DB court data and amenities
     final hasIndoor = club.courts.any((c) => c.isIndoor);
     final hasOutdoor = club.courts.any((c) => !c.isIndoor);
@@ -921,13 +906,7 @@ class _DashboardScreenState extends State<DashboardScreen>
           children: [
             // 1. Background Image taking the whole card
             Positioned.fill(
-              child: photoUrl != null
-                  ? Image.network(
-                      photoUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => _buildClubFallbackImage(),
-                    )
-                  : _buildClubFallbackImage(),
+              child: ClubPhoto(club: club),
             ),
 
             // 2. Dark Gradient Overlay for text readability

@@ -21,6 +21,7 @@ class PlaytomicClub {
   final String countryCode;
   final double? lat;
   final double? lng;
+  final String image; // photo du club donnée par Playtomic dans ses résultats, vide sinon
 
   const PlaytomicClub({
     required this.id,
@@ -32,6 +33,7 @@ class PlaytomicClub {
     this.countryCode = '',
     this.lat,
     this.lng,
+    this.image = '',
   });
 
   bool get located => lat != null && lng != null;
@@ -58,6 +60,7 @@ class PlaytomicClub {
   Map<String, dynamic> toJson() => {
         'i': id, 'n': name, 's': slug, 'c': city, 'p': postalCode, 'r': street, 'k': countryCode,
         if (lat != null) 'a': lat, if (lng != null) 'o': lng,
+        if (image.isNotEmpty) 'g': image,
       };
 
   static PlaytomicClub? fromJson(dynamic o) {
@@ -76,6 +79,7 @@ class PlaytomicClub {
       countryCode: (o['k'] ?? '').toString(),
       lat: d(o['a']),
       lng: d(o['o']),
+      image: (o['g'] ?? '').toString(),
     );
   }
 }
@@ -168,7 +172,29 @@ class PlaytomicParse {
       countryCode: (addr['country_code'] ?? o['country_code'] ?? '').toString().toUpperCase(),
       lat: located ? lat : null,
       lng: located ? lng : null,
+      image: image(o),
     );
+  }
+
+  /// La photo du club dans un résultat Playtomic (« images », « image », « cover »…), en https seulement.
+  static String image(Map o) {
+    String pick(dynamic v) {
+      if (v is String) return v;
+      if (v is Map) return (v['url'] ?? v['src'] ?? v['image_url'] ?? '').toString();
+      if (v is List) {
+        for (final x in v) {
+          final u = pick(x);
+          if (u.isNotEmpty) return u;
+        }
+      }
+      return '';
+    }
+
+    for (final k in const ['images', 'image', 'cover', 'cover_image', 'main_image', 'picture', 'photo', 'tenant_image']) {
+      final u = pick(o[k]).trim();
+      if (u.startsWith('https://') && u.length < 600 && !u.toLowerCase().contains('logo')) return u;
+    }
+    return '';
   }
 
   /// Les liens de la page vers des pages de clubs (`/clubs/<page>`), avec leur texte : clubs sans coordonnées.

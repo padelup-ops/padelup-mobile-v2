@@ -14,6 +14,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:padel_up/core/theme/app_colors.dart';
 import 'package:padel_up/core/theme/app_text_styles.dart';
 import 'package:padel_up/core/theme/app_theme.dart';
+import 'package:padel_up/features/clubs/club_photos.dart';
 import 'package:padel_up/features/clubs/presentation/clubs_screen.dart';
 import 'package:padel_up/features/dashboard/presentation/dashboard_screen.dart';
 import 'package:padel_up/features/dashboard/presentation/widgets/dashboard_activities_section.dart';
@@ -37,7 +38,7 @@ Future<void> _font(String family, List<String> files) async {
   await loader.load();
 }
 
-ClubModel _club(String id, String name, String city, double km) => ClubModel(
+ClubModel _club(String id, String name, String city, double km, {bool outdoor = false}) => ClubModel(
       id: id,
       name: name,
       address: '1 rue du Padel',
@@ -49,7 +50,7 @@ ClubModel _club(String id, String name, String city, double km) => ClubModel(
       reviewCount: 0,
       courts: const [],
       openingHours: const {},
-      amenities: const ['Intérieur'],
+      amenities: [outdoor ? 'Extérieur' : 'Intérieur'],
       contact: ContactInfo(phone: '', email: '', website: null, reservationLink: null),
       priceRange: PriceRange(min: 0, max: 0, currency: 'EUR'),
       distance: km,
@@ -172,6 +173,15 @@ void main() {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              SizedBox(
+                height: 235,
+                child: Row(children: [
+                  Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(24), child: CourtArt(club: _club('1', 'Caramel padel club', 'Croix', 3.5)))),
+                  const SizedBox(width: 10),
+                  Expanded(child: ClipRRect(borderRadius: BorderRadius.circular(24), child: CourtArt(club: _club('3', 'Le Five', 'Lille', 2, outdoor: true)))),
+                ]),
+              ),
+              const SizedBox(height: 12),
               ClubCard(club: _club('1', 'Caramel padel club', 'Croix', 3.5)),
               const SizedBox(height: 12),
               ClubCard(club: _club('2', 'PadelBreak', 'Bondues', 7.2)),

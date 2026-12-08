@@ -13,6 +13,7 @@ import '../matches/presentation/create_match_screen.dart';
 import 'google_place_section.dart';
 import 'zone_clubs.dart';
 import 'zone_match.dart';
+import '../clubs/club_photos.dart';
 
 /// Fiche d'un club de la zone (OpenStreetMap), dans le style de la fiche club de l'app : la carte en bandeau,
 /// les infos, puis les créneaux et la réservation (Playtomic / Anybuddy) quand le club y est.
@@ -49,6 +50,7 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
                 // Avant les créneaux : ils se servent aussi du site du club lu chez Google.
                 GooglePlaceSection(club: club),
                 ZoneSlotsSection(club: club),
+                ClubPhotosSection(club: club.toClubModel()),
                 _buildSource(),
                 const SizedBox(height: 100),
               ],

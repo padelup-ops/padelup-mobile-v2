@@ -15,6 +15,7 @@ import 'booking_screen.dart';
 import '../../../shared/utils/profile_completion_guard.dart';
 import '../../../shared/widgets/app_snackbar.dart';
 import '../../../shared/models/club_real_data.dart';
+import '../club_photos.dart';
 
 class ClubDetailScreen extends StatefulWidget {
   final ClubModel club;
@@ -104,6 +105,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                 _buildHeader(),
                 _buildRatingAndReviews(),
                 _buildLocationMap(),
+                ClubPhotosSection(club: widget.club),
                 _buildTabSection(),
                 _buildTabContent(),
                 const SizedBox(height: 100), // Space for FAB
@@ -214,14 +216,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                 },
               )
             else
-              Container(
-                color: AppColors.primaryBlue.withValues(alpha: 0.1),
-                child: Icon(
-                  Icons.sports_tennis,
-                  size: 64,
-                  color: AppColors.primaryBlue,
-                ),
-              ),
+              ClubPhoto(club: widget.club),
             // Image indicators
             if (widget.club.images.length > 1)
               Positioned(
