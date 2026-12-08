@@ -80,3 +80,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Réservation auto en arrière-plan (AutoBookBackground.kt).
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
+}

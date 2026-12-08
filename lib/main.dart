@@ -97,8 +97,9 @@ void main() async {
   runApp(const PadelUpApp());
 }
 
-/// Point d'entrée du moteur sans écran (iPhone) : iOS a lancé l'app en arrière-plan pour la réservation auto.
-/// Lecture des créneaux des règles et notifications, sans interface (voir ios/Runner/AppDelegate.swift).
+/// Point d'entrée du moteur sans écran : iOS ou Android a lancé l'app en arrière-plan pour la réservation auto.
+/// Lecture des créneaux des règles et notifications, sans interface (voir ios/Runner/AppDelegate.swift et
+/// android/app/src/main/kotlin/com/padelup/padel_up/AutoBookBackground.kt).
 @pragma('vm:entry-point')
 Future<void> autobookBackgroundMain() async {
   WidgetsFlutterBinding.ensureInitialized();
