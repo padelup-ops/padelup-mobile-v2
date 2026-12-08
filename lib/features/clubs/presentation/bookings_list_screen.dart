@@ -169,7 +169,7 @@ class _BookingsListScreenState extends State<BookingsListScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Symbols.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 20),
+          icon: Icon(Symbols.arrow_back_ios_new_rounded, color: AppColors.textPrimary, size: 20),
           onPressed: () => Navigator.of(context).pop(),
         ),
         bottom: TabBar(
@@ -328,9 +328,9 @@ class _BookingsListScreenState extends State<BookingsListScreen>
                         : null,
                   ),
                   child: booking.clubImage == null || booking.clubImage!.isEmpty
-                      ? const Icon(
+                      ? Icon(
                           Symbols.sports_tennis_rounded,
-                          color: AppColors.black,
+                          color: AppColors.ink,
                           size: 28,
                         )
                       : null,
@@ -350,7 +350,7 @@ class _BookingsListScreenState extends State<BookingsListScreen>
                     const SizedBox(height: 3),
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Symbols.location_on_rounded,
                           size: 14,
                           color: AppColors.textTertiary,
@@ -377,7 +377,7 @@ class _BookingsListScreenState extends State<BookingsListScreen>
                         child: Text(
                           '${booking.price.toStringAsFixed(2)} €',
                           style: AppTextStyles.labelSmall.copyWith(
-                            color: AppColors.black,
+                            color: AppColors.textOnPrimary,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -414,7 +414,7 @@ class _BookingsListScreenState extends State<BookingsListScreen>
               children: [
                 Row(
                   children: [
-                    const Icon(Symbols.calendar_today_rounded, size: 15, color: AppColors.textSecondary),
+                    Icon(Symbols.calendar_today_rounded, size: 15, color: AppColors.textSecondary),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -427,7 +427,7 @@ class _BookingsListScreenState extends State<BookingsListScreen>
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    const Icon(Symbols.schedule_rounded, size: 15, color: AppColors.textSecondary),
+                    Icon(Symbols.schedule_rounded, size: 15, color: AppColors.textSecondary),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -435,7 +435,7 @@ class _BookingsListScreenState extends State<BookingsListScreen>
                         style: AppTextStyles.bodySmall.copyWith(fontWeight: FontWeight.w500, color: AppColors.textSecondary),
                       ),
                     ),
-                    const Icon(Symbols.sports_tennis_rounded, size: 15, color: AppColors.textSecondary),
+                    Icon(Symbols.sports_tennis_rounded, size: 15, color: AppColors.textSecondary),
                     const SizedBox(width: 6),
                     Text(
                       booking.courtName,

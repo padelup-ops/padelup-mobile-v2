@@ -238,7 +238,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: entry.key == _currentImageIndex
-                            ? Colors.white
+                            ? AppColors.surface
                             : Colors.white.withValues(alpha: 0.5),
                       ),
                     );
@@ -521,7 +521,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                         ),
                         child: Icon(
                           court.isIndoor ? Symbols.roofing_rounded : Symbols.wb_sunny_rounded,
-                          color: AppColors.black,
+                          color: AppColors.ink,
                           size: 20,
                         ),
                       ),
@@ -555,7 +555,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                           '€${court.pricePerHour.toInt()}/hr',
                           style: AppTextStyles.labelMedium.copyWith(
                             fontWeight: FontWeight.bold,
-                            color: AppColors.black,
+                            color: AppColors.textOnPrimary,
                           ),
                         ),
                       ),
@@ -605,7 +605,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                     children: [
                       Icon(
                         _getAmenityIcon(amenity),
-                        color: AppColors.black,
+                        color: AppColors.ink,
                         size: 20,
                       ),
                       const SizedBox(width: 10),
@@ -653,7 +653,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                     color: isToday ? AppColors.inputFill : AppColors.surface,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: isToday ? AppColors.black : AppColors.cardBorder,
+                      color: isToday ? AppColors.ink : AppColors.cardBorder,
                       width: isToday ? 1.5 : 1.2,
                     ),
                     boxShadow: AppShadows.cardShadow,
@@ -681,7 +681,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                               child: Text(
                                 'Aujourd\'hui',
                                 style: AppTextStyles.labelSmall.copyWith(
-                                  color: AppColors.black,
+                                  color: AppColors.textOnPrimary,
                                   fontWeight: FontWeight.bold,
                                   fontSize: 10,
                                 ),
@@ -693,7 +693,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                       Text(
                         entry.value,
                         style: AppTextStyles.labelMedium.copyWith(
-                          color: isToday ? AppColors.black : AppColors.textSecondary,
+                          color: isToday ? AppColors.ink : AppColors.textSecondary,
                           fontWeight: isToday ? FontWeight.w700 : FontWeight.w500,
                         ),
                       ),
@@ -750,7 +750,7 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
-              foregroundColor: AppColors.black,
+              foregroundColor: AppColors.textOnPrimary,
               elevation: 0,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(24),
@@ -791,12 +791,12 @@ class _ClubDetailScreenState extends State<ClubDetailScreen>
                 );
               }
             },
-            child: const Text(
+            child: Text(
               'Réserver',
               style: TextStyle(
                 fontWeight: FontWeight.w800,
                 fontSize: 15,
-                color: AppColors.black,
+                color: AppColors.ink,
               ),
             ),
           ),

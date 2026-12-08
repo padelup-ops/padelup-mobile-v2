@@ -124,7 +124,7 @@ class UpdatePromptScreen extends StatelessWidget {
                       onPressed: _launchStore,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primaryBlue, // Lime green
-                        foregroundColor: Colors.black, // Dark text on Lime green for readability
+                        foregroundColor: AppColors.textOnPrimary, // Dark text on Lime green for readability
                         elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -133,7 +133,7 @@ class UpdatePromptScreen extends StatelessWidget {
                       child: Text(
                         'Mettre à jour maintenant',
                         style: AppTextStyles.labelLarge.copyWith(
-                          color: Colors.black,
+                          color: AppColors.textOnPrimary,
                           fontWeight: FontWeight.w700,
                           fontSize: 16,
                         ),
@@ -271,7 +271,7 @@ void showSoftUpdateBottomSheet({
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primaryBlue,
-                      foregroundColor: Colors.black,
+                      foregroundColor: AppColors.textOnPrimary,
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       elevation: 0,
                       shape: RoundedRectangleBorder(
@@ -281,7 +281,7 @@ void showSoftUpdateBottomSheet({
                     child: Text(
                       'Mettre à jour',
                       style: AppTextStyles.labelLarge.copyWith(
-                        color: Colors.black,
+                        color: AppColors.textOnPrimary,
                         fontWeight: FontWeight.bold,
                       ),
                     ),

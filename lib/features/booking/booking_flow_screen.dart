@@ -426,10 +426,10 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
                     width: 26,
                     height: 26,
                     child: i < _stage
-                        ? const CircleAvatar(backgroundColor: AppColors.secondary, child: Icon(Icons.check, size: 16, color: Colors.white))
+                        ? CircleAvatar(backgroundColor: AppColors.secondary, child: Icon(Icons.check, size: 16, color: Colors.white))
                         : i == _stage
                             ? const CircularProgressIndicator(strokeWidth: 2.5)
-                            : const CircleAvatar(backgroundColor: AppColors.divider),
+                            : CircleAvatar(backgroundColor: AppColors.divider),
                   ),
                   const SizedBox(width: 14),
                   Text(_steps[i], style: AppTextStyles.bodyLarge.copyWith(
@@ -482,7 +482,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
-            const Align(
+            Align(
               alignment: Alignment.centerLeft,
               child: CircleAvatar(radius: 36, backgroundColor: AppColors.secondary, child: Icon(Icons.check, size: 40, color: Colors.white)),
             ),
@@ -610,7 +610,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
     Widget round(IconData icon, bool enabled, VoidCallback onTap) => IconButton.outlined(
           onPressed: enabled ? onTap : null,
           icon: Icon(icon, size: 18),
-          style: IconButton.styleFrom(side: const BorderSide(color: AppColors.border)),
+          style: IconButton.styleFrom(side: BorderSide(color: AppColors.border)),
         );
     return Container(
       padding: const EdgeInsets.all(16),

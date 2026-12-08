@@ -103,7 +103,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.qr_code, color: AppColors.textSecondary),
+            icon: Icon(Icons.qr_code, color: AppColors.textSecondary),
             onPressed: _showJoinByCodeDialog,
             tooltip: 'Rejoindre via code',
           ),
@@ -580,15 +580,15 @@ class _MatchesScreenState extends State<MatchesScreen> {
             Text(
               'Détails',
               style: AppTextStyles.labelSmall.copyWith(
-                color: AppColors.black,
+                color: AppColors.textOnPrimary,
                 fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(width: 4),
-            const Icon(
+            Icon(
               Symbols.arrow_forward_ios_rounded,
               size: 11,
-              color: AppColors.black,
+              color: AppColors.textOnPrimary,
             ),
           ],
         ),
@@ -737,7 +737,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
                 children: [
                   Icon(
                     Icons.check_circle,
-                    color: AppColors.secondary,
+                    color: AppColors.ink,
                     size: 28,
                   ),
                   const SizedBox(width: 12),
@@ -877,7 +877,7 @@ class _MatchesScreenState extends State<MatchesScreen> {
           padding: EdgeInsets.only(
             bottom: MediaQuery.of(context).viewInsets.bottom,
           ),
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),

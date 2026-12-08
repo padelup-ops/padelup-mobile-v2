@@ -183,7 +183,7 @@ class _ClubsScreenState extends State<ClubsScreen>
         automaticallyImplyLeading: false,
         actions: [
           IconButton(
-            icon: const Icon(Icons.map_outlined, color: AppColors.textPrimary),
+            icon: Icon(Icons.map_outlined, color: AppColors.textPrimary),
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
@@ -215,13 +215,13 @@ class _ClubsScreenState extends State<ClubsScreen>
       child: CustomTextField(
         controller: _searchController,
         hint: 'Rechercher des clubs par nom ou localisation...',
-        prefixIcon: const Icon(
+        prefixIcon: Icon(
           Icons.search,
           color: AppColors.textTertiary,
         ),
         suffixIcon: _searchController.text.isNotEmpty
             ? IconButton(
-                icon: const Icon(Icons.clear, size: 18, color: AppColors.textTertiary),
+                icon: Icon(Icons.clear, size: 18, color: AppColors.textTertiary),
                 onPressed: () {
                   _searchController.clear();
                   _loadClubs();
@@ -289,7 +289,7 @@ class _ClubsScreenState extends State<ClubsScreen>
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(
+                Icon(
                   Icons.search_off,
                   size: 64,
                   color: AppColors.textTertiary,

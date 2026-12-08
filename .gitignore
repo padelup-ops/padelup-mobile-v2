@@ -53,3 +53,4 @@ ios/Runner/GoogleService-Info.plist
 ios/Runner.xcworkspace/GoogleService-Info.plist
 lib/firebase_options.dart
 ios/fastlane/
+test/shots/

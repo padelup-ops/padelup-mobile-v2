@@ -72,7 +72,7 @@ class FloatingDockNavBar extends StatelessWidget {
                 child: Icon(
                   item.icon,
                   size: isSelected ? 24 : 20,
-                  color: isSelected ? AppColors.black : Colors.white,
+                  color: isSelected ? AppColors.textOnPrimary : Colors.white,
                 ),
               ),
             ),

@@ -249,7 +249,7 @@ class LiveScoreboardCard extends StatelessWidget {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
-                      foregroundColor: AppColors.black,
+                      foregroundColor: AppColors.textOnPrimary,
                       elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(24),
@@ -294,7 +294,7 @@ class _ScoreButton extends StatelessWidget {
           child: Icon(
             icon,
             size: 20,
-            color: isLime ? AppColors.black : Colors.white,
+            color: isLime ? AppColors.ink : Colors.white,
           ),
         ),
       ),

@@ -17,7 +17,7 @@ class AboutScreen extends StatelessWidget {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -34,7 +34,7 @@ class AboutScreen extends StatelessWidget {
                 width: 100,
                 height: 100,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
+                  gradient: LinearGradient(
                     colors: [AppColors.primaryBlue, AppColors.primaryBlueDark],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -110,7 +110,7 @@ class AboutScreen extends StatelessWidget {
               ),
               
               const SizedBox(height: 24),
-              const Divider(color: AppColors.divider),
+              Divider(color: AppColors.divider),
               const SizedBox(height: 24),
               
               // Links section
@@ -184,7 +184,7 @@ class AboutScreen extends StatelessWidget {
             ),
             child: Icon(
               icon,
-              color: AppColors.black,
+              color: AppColors.ink,
               size: 22,
             ),
           ),
@@ -238,7 +238,7 @@ class AboutScreen extends StatelessWidget {
               color: AppColors.textPrimary,
             ),
           ),
-          trailing: const Icon(
+          trailing: Icon(
             Icons.arrow_forward_ios,
             size: 14,
             color: AppColors.textTertiary,
@@ -322,8 +322,8 @@ Conformément à la réglementation en vigueur, vous disposez d'un droit d'accè
       maxChildSize: 0.95,
       builder: (context, scrollController) {
         return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
+          decoration: BoxDecoration(
+            color: AppColors.surface,
             borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
           ),
           child: Column(
@@ -349,7 +349,7 @@ Conformément à la réglementation en vigueur, vous disposez d'un droit d'accè
                         title,
                         style: AppTextStyles.h4.copyWith(
                           fontWeight: FontWeight.bold,
-                          color: AppColors.secondary,
+                          color: AppColors.ink,
                         ),
                       ),
                     ),

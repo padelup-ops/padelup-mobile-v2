@@ -153,7 +153,7 @@ class _BookingHowBlockState extends State<BookingHowBlock> {
                 ],
               ),
             ),
-            if (onTap != null) const Icon(Icons.chevron_right, size: 18, color: AppColors.textTertiary),
+            if (onTap != null) Icon(Icons.chevron_right, size: 18, color: AppColors.textTertiary),
           ],
         ),
       ),

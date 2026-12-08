@@ -64,7 +64,7 @@ class _SupportScreenState extends State<SupportScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -94,7 +94,7 @@ class _SupportScreenState extends State<SupportScreen> {
                   prefixIcon: const Icon(Icons.search, color: AppColors.primaryBlue),
                   suffixIcon: _searchQuery.isNotEmpty
                       ? IconButton(
-                          icon: const Icon(Icons.clear, color: AppColors.textSecondary),
+                          icon: Icon(Icons.clear, color: AppColors.textSecondary),
                           onPressed: () {
                             setState(() {
                               _searchController.clear();
@@ -264,7 +264,7 @@ class _SupportScreenState extends State<SupportScreen> {
                   ),
                   child: Icon(
                     icon,
-                    color: color == AppColors.primaryBlue ? AppColors.black : color,
+                    color: color == AppColors.primaryBlue ? AppColors.ink : color,
                     size: 24,
                   ),
                 ),

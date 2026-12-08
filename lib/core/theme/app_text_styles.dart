@@ -4,7 +4,11 @@ import 'app_colors.dart';
 
 class AppTextStyles {
   // Base font family (Revolut uses Inter/System fonts with fallback)
+  /// Police Inter de Google Fonts ; les tests de captures la coupent (pas de réseau) et prennent Roboto.
+  static bool useGoogleFonts = true;
+
   static TextStyle get _baseTextStyle {
+    if (!useGoogleFonts) return const TextStyle(fontFamily: 'Roboto');
     try {
       return GoogleFonts.inter();
     } catch (e) {

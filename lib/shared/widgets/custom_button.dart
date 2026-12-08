@@ -165,13 +165,13 @@ class CustomButton extends StatelessWidget {
       child: OutlinedButton(
         onPressed: isLoading ? null : onPressed,
         style: OutlinedButton.styleFrom(
-          foregroundColor: foregroundColor ?? AppColors.secondary,
+          foregroundColor: foregroundColor ?? AppColors.ink,
           disabledForegroundColor: AppColors.textTertiary,
           side: border ??
               BorderSide(
                 color: onPressed == null
                     ? AppColors.textTertiary
-                    : (foregroundColor ?? AppColors.secondary),
+                    : (foregroundColor ?? AppColors.ink),
                 width: 1.5,
               ),
           shape: RoundedRectangleBorder(
@@ -191,7 +191,7 @@ class CustomButton extends StatelessWidget {
       child: TextButton(
         onPressed: isLoading ? null : onPressed,
         style: TextButton.styleFrom(
-          foregroundColor: foregroundColor ?? AppColors.secondary,
+          foregroundColor: foregroundColor ?? AppColors.ink,
           disabledForegroundColor: AppColors.textTertiary,
           shape: RoundedRectangleBorder(
             borderRadius: borderRadius ?? BorderRadius.circular(12),
@@ -302,7 +302,7 @@ class CustomButton extends StatelessWidget {
       case ButtonType.outline:
       case ButtonType.text:
         return baseStyle.copyWith(
-          color: foregroundColor ?? AppColors.secondary,
+          color: foregroundColor ?? AppColors.ink,
           fontSize: 15,
           fontWeight: FontWeight.w600,
         );

@@ -77,7 +77,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back, color: AppColors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -136,7 +136,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   hint: 'Saisissez votre mot de passe actuel',
                   controller: _currentPasswordController,
                   obscureText: true,
-                  prefixIcon: const Icon(Icons.lock_outline, color: AppColors.textTertiary),
+                  prefixIcon: Icon(Icons.lock_outline, color: AppColors.textTertiary),
                   validator: (value) {
                     if (value == null || value.isEmpty) {
                       return 'Veuillez saisir votre mot de passe actuel.';
@@ -150,7 +150,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   hint: 'Au moins 6 caractères',
                   controller: _newPasswordController,
                   obscureText: true,
-                  prefixIcon: const Icon(Icons.lock_outline, color: AppColors.textTertiary),
+                  prefixIcon: Icon(Icons.lock_outline, color: AppColors.textTertiary),
                   validator: (value) {
                     if (value == null || value.isEmpty) {
                       return 'Veuillez saisir un nouveau mot de passe.';
@@ -167,7 +167,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                   hint: 'Ressaisissez le mot de passe',
                   controller: _confirmPasswordController,
                   obscureText: true,
-                  prefixIcon: const Icon(Icons.lock_outline, color: AppColors.textTertiary),
+                  prefixIcon: Icon(Icons.lock_outline, color: AppColors.textTertiary),
                   validator: (value) {
                     if (value != _newPasswordController.text) {
                       return 'Les mots de passe ne correspondent pas.';

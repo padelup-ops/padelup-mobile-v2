@@ -82,7 +82,7 @@ class _MatchCardState extends State<MatchCard> {
   Color _getMatchTypeColor(MatchType type) {
     switch (type) {
       case MatchType.casual:
-        return AppColors.secondary;
+        return AppColors.ink;
       case MatchType.competitive:
         return AppColors.primaryBlue;
       case MatchType.tournament:
@@ -149,7 +149,7 @@ class _MatchCardState extends State<MatchCard> {
         return _buildBadge(
           label: 'GAGNÉ',
           icon: Icons.emoji_events,
-          color: AppColors.secondary,
+          color: AppColors.ink,
         );
       } else if (didLose) {
         return _buildBadge(
@@ -161,7 +161,7 @@ class _MatchCardState extends State<MatchCard> {
         return _buildBadge(
           label: 'TERMINÉ',
           icon: Icons.check_circle_outline,
-          color: AppColors.secondary,
+          color: AppColors.ink,
         );
       }
     }
@@ -245,7 +245,7 @@ class _MatchCardState extends State<MatchCard> {
               ),
             ),
             const SizedBox(width: 4),
-            const Icon(Icons.arrow_forward_ios, size: 9, color: AppColors.textTertiary),
+            Icon(Icons.arrow_forward_ios, size: 9, color: AppColors.textTertiary),
           ],
         ),
       ),
@@ -444,7 +444,7 @@ class _MatchCardState extends State<MatchCard> {
                         child: Text(
                           'REJOINT',
                           style: AppTextStyles.labelSmall.copyWith(
-                            color: AppColors.secondary,
+                            color: AppColors.ink,
                             fontWeight: FontWeight.w600,
                             fontSize: 9,
                           ),
@@ -517,7 +517,7 @@ class _MatchCardState extends State<MatchCard> {
                             ? '€${match.pricePerPlayer.toStringAsFixed(2)}'
                             : 'Gratuit',
                         style: AppTextStyles.labelMedium.copyWith(
-                          color: match.pricePerPlayer > 0 ? AppColors.black : AppColors.textSecondary,
+                          color: match.pricePerPlayer > 0 ? AppColors.ink : AppColors.textSecondary,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -565,15 +565,15 @@ class _MatchCardState extends State<MatchCard> {
                             Text(
                               'Détails',
                               style: AppTextStyles.labelSmall.copyWith(
-                                color: AppColors.black,
+                                color: AppColors.textOnPrimary,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(width: 4),
-                            const Icon(
+                            Icon(
                               Symbols.arrow_forward_ios_rounded,
                               size: 11,
-                              color: AppColors.black,
+                              color: AppColors.ink,
                             ),
                           ],
                         ),
@@ -582,7 +582,7 @@ class _MatchCardState extends State<MatchCard> {
                 ),
                 if (match.isPublic) ...[
                   const SizedBox(height: 12),
-                  const Divider(height: 1, color: AppColors.divider),
+                  Divider(height: 1, color: AppColors.divider),
                   const SizedBox(height: 8),
                   Row(
                     children: [
@@ -594,7 +594,7 @@ class _MatchCardState extends State<MatchCard> {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Symbols.mode_comment_rounded,
                                 size: 18,
                                 color: AppColors.textSecondary,

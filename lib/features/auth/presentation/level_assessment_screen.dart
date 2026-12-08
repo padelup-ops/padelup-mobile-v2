@@ -131,7 +131,7 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
           elevation: 0,
           leading: Navigator.of(context).canPop()
               ? IconButton(
-                  icon: const Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
+                  icon: Icon(Icons.arrow_back_ios, color: AppColors.textPrimary),
                   onPressed: () => Navigator.of(context).pop(),
                 )
               : null,
@@ -445,7 +445,7 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
               color: AppColors.secondary.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: AppColors.secondary.withValues(alpha: 0.2),
+                color: AppColors.ink.withValues(alpha: 0.2),
               ),
             ),
             child: Column(
@@ -453,17 +453,17 @@ class _LevelAssessmentScreenState extends State<LevelAssessmentScreen> {
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.emoji_events,
                       size: 18,
-                      color: AppColors.secondary,
+                      color: AppColors.ink,
                     ),
                     const SizedBox(width: 8),
                     Text(
                       'Critères compétition',
                       style: AppTextStyles.labelLarge.copyWith(
                         fontWeight: FontWeight.w600,
-                        color: AppColors.secondary,
+                        color: AppColors.ink,
                       ),
                     ),
                   ],

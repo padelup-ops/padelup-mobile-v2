@@ -99,7 +99,7 @@ class _ZoneClubScreenState extends State<ZoneClubScreen> {
           if (club.address.isNotEmpty)
             Row(
               children: [
-                const Icon(Icons.location_on_outlined, size: 18, color: AppColors.textSecondary),
+                Icon(Icons.location_on_outlined, size: 18, color: AppColors.textSecondary),
                 const SizedBox(width: 4),
                 Expanded(child: Text(club.address, style: AppTextStyles.bodyMedium.copyWith(color: AppColors.textSecondary))),
               ],

@@ -1,3 +1,4 @@
+import '../../../core/theme/app_appearance.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../../../core/theme/app_colors.dart';
@@ -305,7 +306,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         automaticallyImplyLeading: false,
         actions: [
           PopupMenuButton<String>(
-            icon: const Icon(Icons.settings_outlined, color: AppColors.textPrimary),
+            icon: Icon(Icons.settings_outlined, color: AppColors.textPrimary),
             onSelected: (value) {
               if (value == 'logout') {
                 _handleLogout();
@@ -323,7 +324,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 value: 'logout',
                 child: Row(
                   children: [
-                    const Icon(Icons.logout, color: AppColors.textPrimary, size: 20),
+                    Icon(Icons.logout, color: AppColors.textPrimary, size: 20),
                     const SizedBox(width: 8),
                     Text(
                       'Déconnexion',
@@ -338,7 +339,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 value: 'change_password',
                 child: Row(
                   children: [
-                    const Icon(Icons.lock_outline, color: AppColors.textPrimary, size: 20),
+                    Icon(Icons.lock_outline, color: AppColors.textPrimary, size: 20),
                     const SizedBox(width: 8),
                     Text(
                       'Changer le mot de passe',
@@ -412,7 +413,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ? Text(
                     firstLetter,
                     style: AppTextStyles.h2.copyWith(
-                      color: AppColors.black,
+                      color: AppColors.textOnPrimary,
                       fontWeight: FontWeight.w800,
                     ),
                   )
@@ -431,7 +432,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
+                Icon(
                   Icons.apple,
                   size: 16,
                   color: AppColors.textSecondary,
@@ -465,7 +466,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 child: Text(
                   'Niveau ${_user!.skillLevel}/${_user!.maxScale} • ${TierConstants.getTierName(_user!.skillLevel, _user!.evaluationType)}',
                   style: AppTextStyles.labelSmall.copyWith(
-                    color: AppColors.black,
+                    color: AppColors.textOnPrimary,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -631,6 +632,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onTap: () => showPlusScreen(context),
           ),
         _buildMenuItem(
+          icon: Icons.dark_mode_outlined,
+          title: 'Apparence',
+          onTap: () => showAppearancePicker(context),
+        ),
+        _buildMenuItem(
           icon: Icons.eco_outlined,
           title: 'Ambiance de saison',
           onTap: () => showSeasonPicker(context),
@@ -706,7 +712,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   child: Icon(
                     icon,
-                    color: AppColors.black,
+                    color: AppColors.ink,
                     size: 20,
                   ),
                 ),
@@ -720,7 +726,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                 ),
-                const Icon(
+                Icon(
                   Symbols.arrow_forward_ios_rounded,
                   color: AppColors.textTertiary,
                   size: 14,
