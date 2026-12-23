@@ -87,12 +87,17 @@ class _RadarScopeState extends State<RadarScope> with TickerProviderStateMixin {
     super.dispose();
   }
 
+  /// Part du tour écoulée depuis que le faisceau est passé sur un joueur (0 = à l'instant).
+  double _since(double angle) => ((_sweep.value * 2 * math.pi - angle) % (2 * math.pi)) / (2 * math.pi);
+
   /// Éclat d'un joueur : 1 quand le faisceau vient de passer dessus, puis il s'éteint doucement.
-  double _glow(double angle) {
-    final sweep = _sweep.value * 2 * math.pi;
-    final since = (sweep - angle) % (2 * math.pi);
-    return (1 - since / (2 * math.pi * 0.45)).clamp(0.0, 1.0);
-  }
+  double _glow(double angle) => (1 - _since(angle) / 0.45).clamp(0.0, 1.0);
+
+  /// Écho sonar : un anneau part du joueur au passage du faisceau (0 = départ, 1 = dissipé).
+  double _ping(double angle) => _still ? 1.0 : (_since(angle) / 0.22).clamp(0.0, 1.0);
+
+  /// Pseudo qui clignote comme un écho : il s'allume au passage du faisceau, puis s'efface presque.
+  double _blink(double angle) => _still ? 1.0 : 0.12 + 0.88 * Curves.easeOut.transform(_glow(angle));
 
   @override
   Widget build(BuildContext context) {
@@ -121,6 +126,7 @@ class _RadarScopeState extends State<RadarScope> with TickerProviderStateMixin {
                             distance: _distance(p, r),
                             color: radarColor(p.userId),
                             glow: _glow(radarAngle(p.userId)) * _appear.value,
+                            ping: _appear.value < 1 ? 1.0 : _ping(radarAngle(p.userId)),
                           ),
                       ],
                     ),
@@ -147,19 +153,49 @@ class _RadarScopeState extends State<RadarScope> with TickerProviderStateMixin {
     final pop = Curves.elasticOut.transform(t);
     final scale = pop * (1 + 0.16 * _glow(angle));
     const s = 40.0;
+    const w = 96.0;
+    final color = radarColor(p.userId);
+    final blink = _blink(angle);
     return Positioned(
-      left: center + d * math.cos(angle) - s / 2,
+      left: center + d * math.cos(angle) - w / 2,
       top: center + d * math.sin(angle) - s / 2,
+      width: w,
       child: Opacity(
         opacity: t.clamp(0.0, 1.0),
-        child: Transform.scale(
-          scale: scale,
-          child: GestureDetector(
-            onTap: () => widget.onTap(p),
-            child: Semantics(
-              label: '${p.name}, ${p.distanceKm.round()} kilomètres',
-              button: true,
-              child: RadarAvatar(player: p, size: s, onScope: true),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => widget.onTap(p),
+          child: Semantics(
+            label: '${p.name}, ${p.distanceKm.round()} kilomètres',
+            button: true,
+            excludeSemantics: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Transform.scale(scale: scale, child: RadarAvatar(player: p, size: s, onScope: true)),
+                const SizedBox(height: 3),
+                // Pseudo façon sonar : il s'allume quand le faisceau passe, puis s'éteint.
+                Opacity(
+                  opacity: blink,
+                  child: Text(
+                    p.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Color.lerp(Colors.white, color, 0.15),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                      height: 1.1,
+                      shadows: [
+                        Shadow(color: color.withValues(alpha: 0.95), blurRadius: 4 + 10 * blink),
+                        const Shadow(color: Color(0xCC000000), blurRadius: 3),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -169,11 +205,14 @@ class _RadarScopeState extends State<RadarScope> with TickerProviderStateMixin {
 }
 
 class _Blip {
-  const _Blip({required this.angle, required this.distance, required this.color, required this.glow});
+  const _Blip({required this.angle, required this.distance, required this.color, required this.glow, required this.ping});
   final double angle;
   final double distance;
   final Color color;
   final double glow;
+
+  /// Écho sonar : 0 = l'anneau part du joueur, 1 = dissipé.
+  final double ping;
 }
 
 class _ScopePainter extends CustomPainter {
@@ -284,6 +323,18 @@ class _ScopePainter extends CustomPainter {
           ..color = b.color.withValues(alpha: 0.18 + 0.50 * b.glow)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
       );
+      // Écho sonar : un anneau de la couleur du joueur s'élargit puis se dissipe.
+      if (b.ping < 1) {
+        final out = Curves.easeOut.transform(b.ping);
+        canvas.drawCircle(
+          p,
+          20 + 30 * out,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2.5 * (1 - out) + 0.5
+            ..color = Color.lerp(b.color, Colors.white, 0.35)!.withValues(alpha: 0.85 * (1 - out)),
+        );
+      }
     }
     canvas.restore();
 
