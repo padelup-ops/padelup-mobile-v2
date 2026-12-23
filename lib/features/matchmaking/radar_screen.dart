@@ -9,6 +9,7 @@ import '../../services/auth_service.dart';
 import '../../shared/services/location_service.dart';
 import '../profile/presentation/player_profile_view_screen.dart';
 import 'matchmaking_service.dart';
+import 'radar_scope.dart';
 
 /// Radar des joueurs : qui joue près de vous, à votre niveau, et quand. On n'y apparaît que si on l'active.
 class RadarScreen extends StatefulWidget {
@@ -302,80 +303,46 @@ class _RadarScreenState extends State<RadarScreen> {
   // ── Radar ────────────────────────────────────────────────────────────────────
 
   Widget _scope() {
-    return AspectRatio(
-      aspectRatio: 1,
-      child: LayoutBuilder(builder: (context, box) {
-        final size = box.maxWidth;
-        final center = size / 2;
-        final r = size / 2 - 16;
-        return Stack(
-          children: [
-            Positioned.fill(child: CustomPaint(painter: _ScopePainter(radiusKm: _radius))),
-            Positioned(
-              left: center - 9,
-              top: center - 9,
-              child: Container(
-                width: 18,
-                height: 18,
-                decoration: BoxDecoration(
-                  color: AppColors.primary,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: AppColors.background, width: 3),
-                ),
-              ),
-            ),
-            for (final p in _players)
-              () {
-                // L'angle est arbitraire (stable par joueur) : seule la distance est réelle.
-                final angle = (p.userId * 137.508) * math.pi / 180;
-                final d = (0.2 + 0.8 * (p.distanceKm / _radius)).clamp(0.2, 1.0) * r;
-                final x = center + d * math.cos(angle);
-                final y = center + d * math.sin(angle);
-                return Positioned(
-                  left: x - 17,
-                  top: y - 17,
-                  child: GestureDetector(
-                    onTap: () => _openPlayer(p),
-                    child: _Avatar(player: p, size: 34),
-                  ),
-                );
-              }(),
-            if (_position == null && !_locating)
-              Positioned.fill(
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.location_off_outlined, size: 36, color: AppColors.textSecondary),
-                        const SizedBox(height: 10),
-                        Text('Activez la localisation', style: AppTextStyles.bodyLarge.copyWith(fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 4),
-                        Text('Le radar a besoin de savoir où vous jouez.',
-                            textAlign: TextAlign.center, style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
-                        const SizedBox(height: 12),
-                        TextButton(
-                          onPressed: () async {
-                            await _locate();
-                            await _load();
-                          },
-                          child: const Text('Réessayer'),
-                        ),
-                      ],
+    final lost = _position == null && !_locating;
+    return RadarScope(
+      players: lost ? const [] : _players,
+      radiusKm: _radius,
+      searching: _locating || _loading,
+      onTap: _openPlayer,
+      overlay: lost
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(44),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.location_off_outlined, size: 34, color: Colors.white),
+                    const SizedBox(height: 10),
+                    const Text('Activez la localisation',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16)),
+                    const SizedBox(height: 4),
+                    Text('Le radar a besoin de savoir où vous jouez.',
+                        textAlign: TextAlign.center, style: TextStyle(color: Colors.white.withValues(alpha: 0.75), fontSize: 13)),
+                    const SizedBox(height: 12),
+                    TextButton(
+                      onPressed: () async {
+                        await _locate();
+                        await _load();
+                      },
+                      style: TextButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                        foregroundColor: AppColors.textOnPrimary,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                      ),
+                      child: const Text('Réessayer', style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
-                  ),
+                  ],
                 ),
               ),
-            if (_locating || _loading)
-              const Positioned(
-                right: 6,
-                top: 6,
-                child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.primary)),
-              ),
-          ],
-        );
-      }),
+            )
+          : null,
     );
   }
 
@@ -408,7 +375,7 @@ class _RadarScreenState extends State<RadarScreen> {
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: Row(
           children: [
-            _Avatar(player: p, size: 44),
+            RadarAvatar(player: p, size: 46),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -696,64 +663,6 @@ class RadarDemo {
   final List<RadarPlayer> players;
   final Proposals proposals;
   final List<Availability> availabilities;
-}
-
-class _Avatar extends StatelessWidget {
-  const _Avatar({required this.player, required this.size});
-  final RadarPlayer player;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final initial = player.name.isNotEmpty ? player.name.characters.first.toUpperCase() : '?';
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: AppColors.ink,
-        border: Border.all(color: AppColors.background, width: 2),
-        image: player.avatar != null ? DecorationImage(image: NetworkImage(player.avatar!), fit: BoxFit.cover) : null,
-      ),
-      alignment: Alignment.center,
-      child: player.avatar == null
-          ? Text(initial, style: TextStyle(color: AppColors.background, fontWeight: FontWeight.w700, fontSize: size * 0.4))
-          : null,
-    );
-  }
-}
-
-/// Cercles de distance, vous au centre.
-class _ScopePainter extends CustomPainter {
-  _ScopePainter({required this.radiusKm});
-  final int radiusKm;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final r = size.width / 2 - 16;
-    canvas.drawCircle(c, r, Paint()..color = AppColors.primary.withValues(alpha: AppColors.isDark ? 0.07 : 0.10));
-    final ring = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1
-      ..color = AppColors.border;
-    for (final f in const [1 / 3, 2 / 3, 1.0]) {
-      canvas.drawCircle(c, r * f, ring);
-    }
-    canvas.drawLine(Offset(c.dx - r, c.dy), Offset(c.dx + r, c.dy), ring);
-    canvas.drawLine(Offset(c.dx, c.dy - r), Offset(c.dx, c.dy + r), ring);
-    for (final f in const [1 / 3, 2 / 3, 1.0]) {
-      final km = (radiusKm * f).round();
-      final tp = TextPainter(
-        text: TextSpan(text: '$km km', style: TextStyle(fontSize: 10, color: AppColors.textTertiary)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, Offset(c.dx + 6, c.dy - r * f + 2));
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _ScopePainter old) => old.radiusKm != radiusKm;
 }
 
 // ── Proposer un match ──────────────────────────────────────────────────────────
