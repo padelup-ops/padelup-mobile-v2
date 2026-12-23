@@ -349,6 +349,9 @@ class _Cam {
   /// Les banderoles sont inclinées vers l'extérieur pour faire face à la caméra : leur pied est au bord du terrain,
   /// leur haut [lean] mètres plus loin et [boardTop] mètres plus haut. Les vitres partent du haut des banderoles.
   static const lean = 0.95, boardTop = 0.9;
+
+  /// Les vitres penchent elles aussi un peu vers l'extérieur : la pub qu'elles portent se lit mieux de côté.
+  static const glassLean = 0.85;
   static const _pitch = 30 * math.pi / 180;
   static const _back = 16.0; // recul derrière le fond de court, vu de face
   static const _dist = _back + 10; // distance au centre du terrain
@@ -364,7 +367,12 @@ class _Cam {
   }();
 
   /// Le coin haut d'une banderole, au-dessus du coin [c] du terrain.
-  static Offset out(Offset c) => Offset(c.dx + lean * c.dx.sign, c.dy + (c.dy > 10 ? lean : -lean));
+  static Offset out(Offset c) => _away(c, lean);
+
+  /// Le coin haut d'une vitre.
+  static Offset glassTop(Offset c) => _away(c, lean + glassLean);
+
+  static Offset _away(Offset c, double by) => Offset(c.dx + by * c.dx.sign, c.dy + (c.dy > 10 ? by : -by));
 
   /// (x écran, y écran, éloignement) pour une focale de 1, le terrain tourné de l'angle (c, s).
   static (double, double, double) _view(double x, double y, double z, double c, double s) {
@@ -378,8 +386,8 @@ class _Cam {
   static Rect _bounds(double c, double s) {
     var l = double.infinity, t = double.infinity, r = -double.infinity, b = -double.infinity;
     for (final corner in const [Offset(-5, 0), Offset(5, 0), Offset(5, 20), Offset(-5, 20)]) {
-      final o = out(corner);
-      for (final (x, y, z) in [(corner.dx, corner.dy, 0.0), (o.dx, o.dy, boardTop), (o.dx, o.dy, wall)]) {
+      final o = out(corner), g = glassTop(corner);
+      for (final (x, y, z) in [(corner.dx, corner.dy, 0.0), (o.dx, o.dy, boardTop), (g.dx, g.dy, wall)]) {
         final v = _view(x, y, z, c, s);
         l = math.min(l, v.$1);
         r = math.max(r, v.$1);
@@ -525,19 +533,23 @@ class _CourtPainter extends CustomPainter {
 
   // ── Vitres (elles partent du haut des banderoles inclinées) ─────────────────
 
+  /// Un point de la vitre au-dessus du coin [c] : [t] = 0 à son pied (haut de la banderole), 1 à son sommet.
+  Offset _g(Offset c, double t) {
+    final at = Offset.lerp(_Cam.out(c), _Cam.glassTop(c), t)!;
+    return cam.p(at.dx, at.dy, _top + (_wall - _top) * t);
+  }
+
   void _glass(Canvas canvas, _Wall w, {required bool front}) {
-    final a = _Cam.out(w.a), b = _Cam.out(w.b);
-    _quad(canvas, [_p(a, _wall), _p(b, _wall), _p(b, _top), _p(a, _top)],
+    _quad(canvas, [_g(w.a, 1), _g(w.b, 1), _g(w.b, 0), _g(w.a, 0)],
         Paint()..color = Colors.white.withValues(alpha: front ? 0.04 : 0.10));
     final frame = Paint()
       ..color = Colors.white.withValues(alpha: front ? 0.20 : 0.40)
       ..strokeWidth = 1;
     final posts = front ? 1 : (w.length / 4).round().clamp(2, 5);
     for (var i = 0; i <= posts; i++) {
-      final at = Offset.lerp(a, b, i / posts)!;
-      canvas.drawLine(_p(at, _wall), _p(at, _top), frame);
+      canvas.drawLine(Offset.lerp(_g(w.a, 1), _g(w.b, 1), i / posts)!, Offset.lerp(_g(w.a, 0), _g(w.b, 0), i / posts)!, frame);
     }
-    canvas.drawLine(_p(a, _wall), _p(b, _wall), frame..strokeWidth = 1.5);
+    canvas.drawLine(_g(w.a, 1), _g(w.b, 1), frame..strokeWidth = 1.5);
   }
 
   /// Mur de devant, vu de dos : vitre à peine visible et dos sombre de la banderole.
@@ -572,8 +584,9 @@ class _CourtPainter extends CustomPainter {
   void _ribbons(Canvas canvas, _Wall w, List<(CourtSponsor, TextPainter)> panels) {
     final a = _Cam.out(w.a), b = _Cam.out(w.b);
     _ribbon(canvas, w, panels, [_p(a, _top), _p(b, _top), _p(w.b), _p(w.a)], onGlass: false);
-    const z0 = _top + 0.55;
-    _ribbon(canvas, w, panels, [_p(a, z0 + _board), _p(b, z0 + _board), _p(b, z0), _p(a, z0)], onGlass: true);
+    // Sur la vitre (inclinée elle aussi) : du quart bas aux quatre cinquièmes de sa hauteur.
+    const t0 = 0.22, t1 = 0.80;
+    _ribbon(canvas, w, panels, [_g(w.a, t1), _g(w.b, t1), _g(w.b, t0), _g(w.a, t0)], onGlass: true);
   }
 
   void _ribbon(Canvas canvas, _Wall w, List<(CourtSponsor, TextPainter)> panels, List<Offset> quad, {required bool onGlass}) {
