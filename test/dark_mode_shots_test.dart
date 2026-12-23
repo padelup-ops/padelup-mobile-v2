@@ -158,9 +158,21 @@ void main() {
                   CourtPlayer(name: 'Reyanne', pending: true),
                 ],
               ),
-              SizedBox(height: 16),
+              SizedBox(height: 12),
               PadelCourt3D(
-                maxPlayers: 2,
+                clubName: 'Padel Horizon Lomme',
+                initialAngle: 0.7,
+                players: [CourtPlayer(name: 'Hamza', isMe: true), CourtPlayer(name: 'Yassine Gottai')],
+              ),
+              SizedBox(height: 12),
+              PadelCourt3D(
+                premium: true,
+                clubName: 'Padel Horizon Lomme',
+                players: [CourtPlayer(name: 'Hamza', isMe: true), CourtPlayer(name: 'Yassine Gottai')],
+              ),
+              SizedBox(height: 12),
+              PadelCourt3D(
+                initialAngle: 2.4,
                 players: [CourtPlayer(name: 'Hamza', isMe: true)],
                 sponsors: [
                   CourtSponsor('PADELUP', color: Color(0xFFC3D601)),
