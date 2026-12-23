@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_messages.dart';
@@ -31,7 +32,10 @@ class CreateMatchScreen extends StatefulWidget {
   /// Club déjà choisi (par exemple un club OpenStreetMap ouvert depuis la carte).
   final ClubModel? initialClub;
 
-  const CreateMatchScreen({super.key, this.initialClub});
+  /// Amis fournis d'avance (captures et tests) : la liste n'est alors pas demandée au serveur.
+  final List<Friendship>? demoFriends;
+
+  const CreateMatchScreen({super.key, this.initialClub, this.demoFriends});
 
   @override
   State<CreateMatchScreen> createState() => _CreateMatchScreenState();
@@ -58,6 +62,9 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
   List<ClubModel> _availableClubs = [];
   List<Friendship> _availableFriends = [];
   Set<int> _selectedFriendIds = {};
+
+  /// Les amis posés sur le terrain, dans l'ordre : ils sont dans le match dès sa création, sans avoir à rejoindre.
+  final List<int> _courtFriendIds = [];
   bool _isLoadingFriends = false;
 
   @override
@@ -112,6 +119,13 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
   }
 
   Future<void> _loadFriends() async {
+    if (widget.demoFriends != null) {
+      setState(() {
+        _availableFriends = widget.demoFriends!;
+        _isLoadingFriends = false;
+      });
+      return;
+    }
     if (mounted) {
       setState(() {
         _isLoadingFriends = true;
@@ -690,22 +704,136 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
 
   /// Le terrain en 3D, mis à jour au fil du formulaire : le club sur les bandeaux, l'organisateur en place, les amis
   /// invités, et les places encore libres.
+  String _friendName(Friendship f) => (f.fullName ?? '').trim().isNotEmpty ? f.fullName! : f.username;
+
   Widget _buildCourtPreview() {
     final me = AuthService.instance.currentUser;
-    final invited = _availableFriends.where((f) => _selectedFriendIds.contains(f.userId)).take(_maxPlayers - 1);
-    return PadelCourt3D(
-      clubName: _selectedClub?.name,
-      maxPlayers: _maxPlayers,
-      players: [
-        CourtPlayer(name: me?.name ?? 'Vous', avatarUrl: me?.avatar, isMe: true),
-        for (final f in invited)
-          CourtPlayer(
-            name: (f.fullName ?? '').trim().isNotEmpty ? f.fullName! : f.username,
-            avatarUrl: f.avatar,
-            pending: true,
+    final byId = {for (final f in _availableFriends) f.userId: f};
+    final onCourt = [for (final id in _courtFriendIds) if (byId[id] != null) byId[id]!];
+    final invited = _availableFriends
+        .where((f) => _selectedFriendIds.contains(f.userId) && !_courtFriendIds.contains(f.userId))
+        .take(math.max(0, _maxPlayers - 1 - onCourt.length));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PadelCourt3D(
+          clubName: _selectedClub?.name,
+          maxPlayers: _maxPlayers,
+          onFreeTap: _pickCourtFriend,
+          players: [
+            CourtPlayer(name: me?.name ?? 'Vous', avatarUrl: me?.avatar, isMe: true),
+            for (final f in onCourt)
+              CourtPlayer(name: _friendName(f), avatarUrl: f.avatar, onTap: () => _removeCourtFriend(f)),
+            for (final f in invited) CourtPlayer(name: _friendName(f), avatarUrl: f.avatar, pending: true),
+          ],
+        ),
+        if (_availableFriends.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            onCourt.isEmpty
+                ? 'Touchez une place libre pour y mettre un ami : il sera dans le match dès la création.'
+                : onCourt.length == 1
+                    ? '${_friendName(onCourt.first)} sera dans le match dès la création, et prévenu par une notification.'
+                    : '${onCourt.length} amis seront dans le match dès la création, et prévenus par une notification.',
+            textAlign: TextAlign.center,
+            style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
           ),
+        ],
       ],
     );
+  }
+
+  /// Une place libre du terrain a été touchée : on choisit l'ami à y mettre.
+  Future<void> _pickCourtFriend() async {
+    if (_courtFriendIds.length >= _maxPlayers - 1) return;
+    final choices = _availableFriends.where((f) => !_courtFriendIds.contains(f.userId)).toList();
+    if (choices.isEmpty) {
+      AppSnackBar.info(
+        context,
+        _availableFriends.isEmpty
+            ? 'Ajoutez des amis pour les mettre sur le terrain.'
+            : 'Tous vos amis sont déjà sur le terrain.',
+      );
+      return;
+    }
+    final picked = await showModalBottomSheet<Friendship>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      showDragHandle: true,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(sheet).size.height * 0.6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+                child: Text('Mettre un ami sur le terrain', style: AppTextStyles.h6.copyWith(fontWeight: FontWeight.w700)),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text(
+                  'Il sera dans le match sans avoir à le rejoindre, et recevra une notification.',
+                  style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary),
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final f in choices)
+                      ListTile(
+                        onTap: () => Navigator.of(sheet).pop(f),
+                        leading: CircleAvatar(
+                          radius: 20,
+                          backgroundColor: AppColors.primaryBlue.withValues(alpha: 0.1),
+                          child: Text(
+                            _friendName(f).isNotEmpty ? _friendName(f)[0].toUpperCase() : '?',
+                            style: AppTextStyles.labelMedium.copyWith(color: AppColors.primaryBlue, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        title: Text(_friendName(f), style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
+                        subtitle: f.skillLevel == null
+                            ? null
+                            : Text('Niveau ${f.skillLevel}', style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
+                        trailing: Icon(Icons.add_circle_outline, color: AppColors.textSecondary),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (_courtFriendIds.length < _maxPlayers - 1 && !_courtFriendIds.contains(picked.userId)) {
+        _courtFriendIds.add(picked.userId);
+        _selectedFriendIds.remove(picked.userId);
+      }
+    });
+  }
+
+  /// Un ami posé sur le terrain a été touché : on propose de le retirer.
+  Future<void> _removeCourtFriend(Friendship f) async {
+    final remove = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+      builder: (sheet) => SafeArea(
+        child: ListTile(
+          onTap: () => Navigator.of(sheet).pop(true),
+          leading: const Icon(Icons.person_remove_outlined, color: AppColors.error),
+          title: Text('Retirer ${_friendName(f)} du terrain', style: AppTextStyles.bodyMedium.copyWith(fontWeight: FontWeight.w600)),
+        ),
+      ),
+    );
+    if (remove == true && mounted) setState(() => _courtFriendIds.remove(f.userId));
   }
 
   Widget _buildPlayersSection() {
@@ -743,6 +871,9 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
                 onChanged: (value) {
                   setState(() {
                     _maxPlayers = value.round();
+                    while (_courtFriendIds.length > _maxPlayers - 1) {
+                      _courtFriendIds.removeLast();
+                    }
                   });
                 },
               ),
@@ -1085,9 +1216,11 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
                 ),
               // Friends list
               ..._availableFriends.map((friend) {
-                final isSelected = _selectedFriendIds.contains(friend.userId);
+                final onCourt = _courtFriendIds.contains(friend.userId);
+                final isSelected = onCourt || _selectedFriendIds.contains(friend.userId);
                 return CheckboxListTile(
                   value: isSelected,
+                  enabled: !onCourt,
                   onChanged: (value) {
                     setState(() {
                       if (value == true) {
@@ -1123,7 +1256,14 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            if (friend.skillLevel != null)
+                            if (onCourt)
+                              Text(
+                                'Sur le terrain',
+                                style: AppTextStyles.bodySmall.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
+                              )
+                            else if (friend.skillLevel != null)
                               Text(
                                 'Niveau ${friend.skillLevel}',
                                 style: AppTextStyles.bodySmall.copyWith(
@@ -1432,23 +1572,27 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
 
         if (result['success'] == true) {
           print('Match created successfully!');
-          // Send invitations if friends are selected
-          if (_selectedFriendIds.isNotEmpty && result['match'] != null) {
-            print('Sending invitations to ${_selectedFriendIds.length} friends');
-            final match = result['match'] as MatchModel;
-            final matchId = int.parse(match.id);
-            print('Match ID: $matchId (type: ${matchId.runtimeType})');
-
-            try {
-              final inviteResult = await NotificationService.instance.inviteFriendsToMatch(
+          // Les amis posés sur le terrain entrent dans le match tout de suite ; les autres sont invités.
+          final toInvite = _selectedFriendIds.where((id) => !_courtFriendIds.contains(id)).toList();
+          var added = 0;
+          String? addError;
+          if (result['match'] != null) {
+            final matchId = int.parse((result['match'] as MatchModel).id);
+            if (_courtFriendIds.isNotEmpty) {
+              final addResult = await NotificationService.instance.inviteFriendsToMatch(
                 matchId: matchId,
-                friendIds: _selectedFriendIds.toList(),
+                friendIds: List.of(_courtFriendIds),
+                add: true,
               );
-              print('Invitation result: $inviteResult');
-            } catch (inviteError) {
-              print('ERROR sending invitations: $inviteError');
-              print('Stack trace: ${StackTrace.current}');
-              rethrow;
+              added = addResult['success'] == true ? (addResult['invited_count'] as int? ?? 0) : 0;
+              if (added < _courtFriendIds.length) {
+                addError = addResult['success'] == true
+                    ? 'Certains amis n\'ont pas pu être ajoutés au match.'
+                    : (addResult['message'] as String?);
+              }
+            }
+            if (toInvite.isNotEmpty) {
+              await NotificationService.instance.inviteFriendsToMatch(matchId: matchId, friendIds: toInvite);
             }
           }
 
@@ -1479,10 +1623,16 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
                 ],
               ),
               content: Text(
-                _selectedFriendIds.isNotEmpty
-                  ? (_selectedFriendIds.length == 1
+                addError != null
+                  ? 'Votre match a été créé, mais ${added == 0 ? 'vos amis n\'ont pas pu être ajoutés' : 'tous vos amis n\'ont pas pu être ajoutés'} : $addError Vous pouvez les inviter depuis le match.'
+                  : added > 0
+                  ? (added == 1 ? 'Votre match a été créé et 1 ami y a été ajouté' : 'Votre match a été créé et $added amis y ont été ajoutés') +
+                      (toInvite.isEmpty ? ' ! ' : toInvite.length == 1 ? ', 1 autre a été invité ! ' : ', ${toInvite.length} autres ont été invités ! ') +
+                      (added == 1 ? 'Il est prévenu par une notification.' : 'Ils sont prévenus par une notification.')
+                  : toInvite.isNotEmpty
+                  ? (toInvite.length == 1
                       ? 'Votre match a été créé et 1 ami a été invité !'
-                      : 'Votre match a été créé et ${_selectedFriendIds.length} amis ont été invités !')
+                      : 'Votre match a été créé et ${toInvite.length} amis ont été invités !')
                   : _isPublic
                     ? 'Votre match public a été créé avec succès. Les joueurs peuvent maintenant le trouver et le rejoindre !'
                     : 'Votre match privé a été créé avec succès. Partagez les détails du match avec les joueurs pour les inviter.',

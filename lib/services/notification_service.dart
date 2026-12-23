@@ -111,12 +111,15 @@ class NotificationService {
   Future<Map<String, dynamic>> inviteFriendsToMatch({
     required int matchId,
     required List<int> friendIds,
+    bool add = false,
   }) async {
     try {
       final response = await HttpService.post(
         '${ApiConfig.matches}$matchId${ApiConfig.matchInvite}',
         body: {
           'friend_ids': friendIds,
+          // « add » : l'organisateur pose ses amis dans le match, sans qu'ils aient à rejoindre.
+          if (add) 'add': true,
         },
       );
 

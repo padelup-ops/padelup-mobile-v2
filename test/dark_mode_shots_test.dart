@@ -25,6 +25,7 @@ import 'package:padel_up/features/zone/zone_clubs.dart';
 import 'package:padel_up/features/autobook/auto_screens.dart';
 import 'package:padel_up/features/plus/plus_screen.dart';
 import 'package:padel_up/shared/models/club_model.dart';
+import 'package:padel_up/shared/models/friend_request_model.dart';
 import 'package:padel_up/shared/models/match_model.dart';
 import 'package:padel_up/shared/widgets/match_card.dart';
 import 'package:padel_up/shared/widgets/club_card.dart';
@@ -288,4 +289,62 @@ void main() {
       });
     }
   }
+
+  // À la création, on pose ses amis sur le terrain : place libre → choix de l'ami → il est sur le terrain.
+  testWidgets('creer-match amis sur le terrain', (tester) async {
+    AppColors.isDark = false;
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final old = FlutterError.onError;
+    FlutterError.onError = (d) {};
+    Friendship friend(int id, String name, int level) =>
+        Friendship(id: id, userId: id, username: name.toLowerCase(), fullName: name, skillLevel: level, createdAt: DateTime(2026));
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+    }
+
+    try {
+      await tester.pumpWidget(MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.current,
+        home: CreateMatchScreen(demoFriends: [friend(2, 'Yassine Gottai', 5), friend(3, 'Reyanne', 4), friend(4, 'Oussama', 6)]),
+      ));
+      await settle();
+      expect(find.text('Libre'), findsNWidgets(3));
+
+      await tester.tap(find.text('Libre').first);
+      await settle();
+      expect(find.text('Mettre un ami sur le terrain'), findsOneWidget);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/creer-match-choix-ami.png'));
+
+      await tester.tap(find.text('Yassine Gottai'));
+      await settle();
+      expect(find.text('Libre'), findsNWidgets(2));
+      expect(find.text('Yassine'), findsOneWidget);
+
+      await tester.tap(find.text('Libre').first);
+      await settle();
+      expect(find.text('Yassine Gottai'), findsNothing, reason: 'un ami déjà posé ne se repropose pas');
+      await tester.tap(find.text('Reyanne'));
+      await settle();
+      expect(find.text('Libre'), findsOneWidget);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/creer-match-amis-poses.png'));
+
+      // Toucher un ami posé propose de le retirer.
+      await tester.tap(find.text('Yassine'));
+      await settle();
+      await tester.tap(find.text('Retirer Yassine Gottai du terrain'));
+      await settle();
+      expect(find.text('Libre'), findsNWidgets(2));
+    } finally {
+      FlutterError.onError = old;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 5));
+    }
+  });
 }
