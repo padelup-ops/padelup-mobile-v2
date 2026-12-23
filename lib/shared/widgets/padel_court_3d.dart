@@ -243,9 +243,14 @@ class _PadelCourt3DState extends State<PadelCourt3D> with TickerProviderStateMix
 class _Cam {
   _Cam(this.size)
       : f = size.width * _unit,
-        top = size.width * _marginTop - _raw(-5, 20, wall).dy * size.width * _unit;
+        top = size.width * _marginTop - _raw(-edge, 20 + lean, wall).dy * size.width * _unit;
 
   static const wall = 3.2; // hauteur des vitres
+
+  /// Les banderoles sont inclinées vers l'extérieur pour faire face à la caméra : leur pied est au bord du terrain,
+  /// leur haut [lean] mètres plus loin et [boardTop] mètres plus haut. Les vitres partent du haut des banderoles.
+  static const lean = 0.95, boardTop = 0.9;
+  static const edge = 5 + lean;
   static const _pitch = 30 * math.pi / 180;
   static const _back = 16.0; // recul derrière le fond de court
   static const _height = 13.0;
@@ -253,11 +258,12 @@ class _Cam {
   static final _cos = math.cos(_pitch), _sin = math.sin(_pitch);
 
   /// Focale pour une largeur de 1 : le haut des vitres proches touche presque les bords.
-  static final double _unit = 0.48 / _raw(5, 0, wall).dx;
+  // (les vitres sont à [edge] du centre)
+  static final double _unit = 0.485 / _raw(edge, 0, wall).dx;
 
   /// Hauteur du dessin pour une largeur de 1.
   static final double heightFactor =
-      (_raw(0, 0).dy - _raw(-5, 20, wall).dy) * _unit + _marginTop + _marginBottom;
+      (_raw(0, 0).dy - _raw(-edge, 20 + lean, wall).dy) * _unit + _marginTop + _marginBottom;
 
   static double _depth(double y, double z) => (y + _back) * _cos - (z - _height) * _sin;
 
@@ -356,38 +362,43 @@ class _CourtPainter extends CustomPainter {
     }
   }
 
-  // ── Vitres ──────────────────────────────────────────────────────────────────
+  // ── Vitres (elles partent du haut des banderoles inclinées) ─────────────────
+
+  static const _x = _Cam.edge, _y = 20 + _Cam.lean, _top = _Cam.boardTop;
 
   void _backWall(Canvas canvas) {
-    _quad(canvas, [cam.p(-5, 20, _wall), cam.p(5, 20, _wall), cam.p(5, 20, _board), cam.p(-5, 20, _board)],
+    _quad(canvas, [cam.p(-_x, _y, _wall), cam.p(_x, _y, _wall), cam.p(_x, _y, _top), cam.p(-_x, _y, _top)],
         Paint()..color = Colors.white.withValues(alpha: 0.10));
     final frame = Paint()
       ..color = Colors.white.withValues(alpha: 0.42)
       ..strokeWidth = 1;
-    for (var x = -5.0; x <= 5.0; x += 2) {
-      canvas.drawLine(cam.p(x, 20, _wall), cam.p(x, 20, _board), frame);
+    for (var i = 0; i <= 5; i++) {
+      final x = -_x + i * 2 * _x / 5;
+      canvas.drawLine(cam.p(x, _y, _wall), cam.p(x, _y, _top), frame);
     }
-    canvas.drawLine(cam.p(-5, 20, _wall), cam.p(5, 20, _wall), frame..strokeWidth = 1.5);
+    canvas.drawLine(cam.p(-_x, _y, _wall), cam.p(_x, _y, _wall), frame..strokeWidth = 1.5);
   }
 
   void _sideWall(Canvas canvas, int side) {
-    final x = 5.0 * side;
-    _quad(canvas, [cam.p(x, 0, _wall), cam.p(x, 20, _wall), cam.p(x, 20, _board), cam.p(x, 0, _board)],
+    final x = _x * side;
+    _quad(canvas, [cam.p(x, 0, _wall), cam.p(x, _y, _wall), cam.p(x, _y, _top), cam.p(x, 0, _top)],
         Paint()..color = Colors.white.withValues(alpha: 0.09));
     final frame = Paint()
       ..color = Colors.white.withValues(alpha: 0.36)
       ..strokeWidth = 1;
-    for (var y = 0.0; y <= 20.0; y += 4) {
-      canvas.drawLine(cam.p(x, y, _wall), cam.p(x, y, _board), frame);
+    for (var i = 0; i <= 5; i++) {
+      final y = i * _y / 5;
+      canvas.drawLine(cam.p(x, y, _wall), cam.p(x, y, _top), frame);
     }
-    canvas.drawLine(cam.p(x, 0, _wall), cam.p(x, 20, _wall), frame..strokeWidth = 1.5);
+    canvas.drawLine(cam.p(x, 0, _wall), cam.p(x, _y, _wall), frame..strokeWidth = 1.5);
   }
 
   // ── Banderole LED : une seule bande de 50 m qui fait le tour du terrain ─────
 
   /// La banderole est dessinée à plat (40 points par mètre), comme un long ruban : côté gauche (du près vers le
   /// fond), mur du fond, côté droit (du fond vers le près). Chaque mur en montre sa portion, plaquée en perspective :
-  /// les sponsors glissent ainsi d'un mur à l'autre, tout autour du terrain.
+  /// les sponsors glissent ainsi d'un mur à l'autre, tout autour du terrain. Les trois pans sont inclinés vers
+  /// l'extérieur (pied au bord du terrain), comme des panneaux de bord de court : bien plus lisibles sur les côtés.
   void _ledStrip(Canvas canvas) {
     const k = 40.0, h = _board * k;
     // Les panneaux des sponsors, bout à bout.
@@ -428,9 +439,9 @@ class _CourtPainter extends CustomPainter {
     }
 
     // Sens de lecture : face au mur, de gauche à droite.
-    wall(0, 20 * k, [cam.p(-5, 0, _board), cam.p(-5, 20, _board), cam.p(-5, 20), cam.p(-5, 0)]);
-    wall(20 * k, 10 * k, [cam.p(-5, 20, _board), cam.p(5, 20, _board), cam.p(5, 20), cam.p(-5, 20)]);
-    wall(30 * k, 20 * k, [cam.p(5, 20, _board), cam.p(5, 0, _board), cam.p(5, 0), cam.p(5, 20)]);
+    wall(0, 20 * k, [cam.p(-_x, 0, _top), cam.p(-_x, _y, _top), cam.p(-5, 20), cam.p(-5, 0)]);
+    wall(20 * k, 10 * k, [cam.p(-_x, _y, _top), cam.p(_x, _y, _top), cam.p(5, 20), cam.p(-5, 20)]);
+    wall(30 * k, 20 * k, [cam.p(_x, _y, _top), cam.p(_x, 0, _top), cam.p(5, 0), cam.p(5, 20)]);
   }
 
   // ── Sol, lignes, marquage ───────────────────────────────────────────────────
