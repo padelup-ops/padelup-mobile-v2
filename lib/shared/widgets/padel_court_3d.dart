@@ -19,15 +19,53 @@ class CourtPlayer {
   final VoidCallback? onTap;
 }
 
-/// Bandeaux de pub du terrain. Aujourd'hui PadelUp et le club ; les sponsors viendront ici (une liste de noms).
-List<String> courtSponsors(String? clubName) => [
-      'PADELUP',
-      if (clubName != null && clubName.trim().isNotEmpty) clubName.trim().toUpperCase(),
-      'PADEL-UP.IO',
-    ];
+/// Un sponsor sur les banderoles du terrain : son nom, et ses couleurs (fond du panneau et texte).
+class CourtSponsor {
+  const CourtSponsor(this.name, {this.background = const Color(0xFF05080F), this.color = Colors.white});
 
-/// Terrain de padel vu en profondeur, comme à la télé : sol bleu en perspective, vitres, filet, bandeaux de pub
-/// lumineux autour (celui du fond défile, avec le nom du club), et les joueurs posés à leur place.
+  /// Depuis le serveur : {"name": "...", "background": "#0B0F0A", "color": "#C3D601"}.
+  factory CourtSponsor.fromJson(Map<String, dynamic> json) => CourtSponsor(
+        '${json['name'] ?? ''}',
+        background: _hex(json['background']) ?? const Color(0xFF05080F),
+        color: _hex(json['color']) ?? Colors.white,
+      );
+
+  final String name;
+  final Color background;
+  final Color color;
+
+  static Color? _hex(Object? value) {
+    final h = '${value ?? ''}'.replaceFirst('#', '');
+    final n = int.tryParse(h.length == 6 ? 'FF$h' : h, radix: 16);
+    return n == null || (h.length != 6 && h.length != 8) ? null : Color(n);
+  }
+}
+
+/// Les banderoles de pub. Par défaut PadelUp et le club ; les sponsors s'ajoutent dans [partners] (à la main ici,
+/// ou chargés du serveur au démarrage) et défilent alors sur tous les terrains de l'app, sans autre changement.
+class CourtSponsors {
+  CourtSponsors._();
+
+  /// Sponsors de l'app, affichés sur tous les terrains.
+  static List<CourtSponsor> partners = const [];
+
+  /// Sponsors propres à un club (clé : nom du club en minuscules), affichés seulement sur son terrain.
+  static Map<String, List<CourtSponsor>> byClub = const {};
+
+  static List<CourtSponsor> forClub(String? clubName) {
+    final club = (clubName ?? '').trim();
+    return [
+      const CourtSponsor('PADELUP', color: AppColors.primary),
+      if (club.isNotEmpty) CourtSponsor(club.toUpperCase()),
+      ...partners,
+      ...?byClub[club.toLowerCase()],
+      const CourtSponsor('PADEL-UP.IO', background: AppColors.primary, color: Color(0xFF0B0F0A)),
+    ].where((s) => s.name.trim().isNotEmpty).toList();
+  }
+}
+
+/// Terrain de padel vu en profondeur, comme à la télé : sol bleu en perspective, vitres, filet, une banderole de
+/// pub lumineuse qui défile tout autour du terrain (côté, fond, côté), et les joueurs posés à leur place.
 class PadelCourt3D extends StatefulWidget {
   const PadelCourt3D({
     super.key,
@@ -42,8 +80,8 @@ class PadelCourt3D extends StatefulWidget {
   final int maxPlayers;
   final String? clubName;
 
-  /// Textes des bandeaux de pub ; par défaut [courtSponsors].
-  final List<String>? sponsors;
+  /// Sponsors des banderoles ; par défaut [CourtSponsors.forClub].
+  final List<CourtSponsor>? sponsors;
 
   /// Toucher une place libre (inviter, rejoindre…).
   final VoidCallback? onFreeTap;
@@ -103,7 +141,7 @@ class _PadelCourt3DState extends State<PadelCourt3D> with TickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final sponsors = widget.sponsors ?? courtSponsors(widget.clubName);
+    final sponsors = widget.sponsors ?? CourtSponsors.forClub(widget.clubName);
     final slots = _slots;
     return AspectRatio(
       aspectRatio: PadelCourt3D.aspectRatio,
@@ -253,7 +291,7 @@ class _CourtPainter extends CustomPainter {
 
   final _Cam cam;
   final bool dark;
-  final List<String> sponsors;
+  final List<CourtSponsor> sponsors;
   final double scroll;
   final List<Offset> slots;
   final String? font;
@@ -302,6 +340,7 @@ class _CourtPainter extends CustomPainter {
     _backWall(canvas);
     _sideWall(canvas, -1);
     _sideWall(canvas, 1);
+    _ledStrip(canvas);
     _floor(canvas);
     _net(canvas);
 
@@ -317,7 +356,7 @@ class _CourtPainter extends CustomPainter {
     }
   }
 
-  // ── Fond : vitre, et bandeau lumineux qui défile au pied ────────────────────
+  // ── Vitres ──────────────────────────────────────────────────────────────────
 
   void _backWall(Canvas canvas) {
     _quad(canvas, [cam.p(-5, 20, _wall), cam.p(5, 20, _wall), cam.p(5, 20, _board), cam.p(-5, 20, _board)],
@@ -329,40 +368,7 @@ class _CourtPainter extends CustomPainter {
       canvas.drawLine(cam.p(x, 20, _wall), cam.p(x, 20, _board), frame);
     }
     canvas.drawLine(cam.p(-5, 20, _wall), cam.p(5, 20, _wall), frame..strokeWidth = 1.5);
-
-    // Bandeau LED : dessiné à plat (40 points par mètre) puis plaqué sur le mur.
-    const src = Size(400, _board * 40);
-    final board = Offset.zero & src;
-    canvas.save();
-    canvas.transform(_homography(src, [cam.p(-5, 20, _board), cam.p(5, 20, _board), cam.p(5, 20), cam.p(-5, 20)]));
-    canvas.drawRect(board, Paint()..color = const Color(0xFF05080F));
-    canvas.clipRect(board);
-    final tp = TextPainter(
-      text: TextSpan(
-        children: [
-          for (var i = 0; i < sponsors.length; i++) ...[
-            TextSpan(text: sponsors[i], style: TextStyle(color: i.isEven ? _lime : Colors.white)),
-            TextSpan(text: '   •   ', style: TextStyle(color: Colors.white.withValues(alpha: 0.4))),
-          ],
-        ],
-        style: _style(Colors.white, src.height * 0.6),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    // Défilement continu : le texte se répète bout à bout, à vitesse à peu près constante.
-    final step = math.max(tp.width, 1.0);
-    final turns = (1100 / step).round().clamp(1, 8);
-    var x = -((scroll * turns * step) % step);
-    final y = (src.height - tp.height) / 2;
-    while (x < src.width) {
-      tp.paint(canvas, Offset(x, y));
-      x += step;
-    }
-    canvas.drawRect(Rect.fromLTWH(0, 0, src.width, 2.5), Paint()..color = _lime);
-    canvas.restore();
   }
-
-  // ── Côtés : vitres en fuite et panneaux de pub en perspective ───────────────
 
   void _sideWall(Canvas canvas, int side) {
     final x = 5.0 * side;
@@ -375,36 +381,56 @@ class _CourtPainter extends CustomPainter {
       canvas.drawLine(cam.p(x, y, _wall), cam.p(x, y, _board), frame);
     }
     canvas.drawLine(cam.p(x, 0, _wall), cam.p(x, 20, _wall), frame..strokeWidth = 1.5);
+  }
 
-    // Quatre panneaux de 5 m : fond et texte alternés.
-    const styles = [
-      (Color(0xFFC3D601), Color(0xFF0B0F0A)),
-      (Color(0xFF05080F), Colors.white),
-      (Colors.white, Color(0xFF0B0F0A)),
-      (Color(0xFF05080F), Color(0xFFC3D601)),
+  // ── Banderole LED : une seule bande de 50 m qui fait le tour du terrain ─────
+
+  /// La banderole est dessinée à plat (40 points par mètre), comme un long ruban : côté gauche (du près vers le
+  /// fond), mur du fond, côté droit (du fond vers le près). Chaque mur en montre sa portion, plaquée en perspective :
+  /// les sponsors glissent ainsi d'un mur à l'autre, tout autour du terrain.
+  void _ledStrip(Canvas canvas) {
+    const k = 40.0, h = _board * k;
+    // Les panneaux des sponsors, bout à bout.
+    final panels = <(CourtSponsor, TextPainter)>[
+      for (final s in sponsors)
+        (s, TextPainter(text: TextSpan(text: s.name, style: _style(s.color, h * 0.58)), textDirection: TextDirection.ltr, maxLines: 1)..layout()),
     ];
-    for (var i = 0; i < 4; i++) {
-      final y0 = i * 5.0, y1 = y0 + 5.0;
-      final (bg, fg) = styles[(i + (side > 0 ? 2 : 0)) % styles.length];
-      final text = sponsors[(i + (side > 0 ? 1 : 0)) % sponsors.length];
-      // Sens de lecture : face au mur, de gauche à droite.
-      final quad = side < 0
-          ? [cam.p(x, y0, _board), cam.p(x, y1, _board), cam.p(x, y1), cam.p(x, y0)]
-          : [cam.p(x, y1, _board), cam.p(x, y0, _board), cam.p(x, y0), cam.p(x, y1)];
-      _quad(canvas, quad, Paint()..color = bg);
-      const src = Size(200, _board * 40);
+    const pad = 34.0;
+    final loop = panels.fold<double>(0, (w, p) => w + p.$2.width + 2 * pad);
+    if (loop <= 0) return;
+    // Vitesse à peu près constante (1,3 m/s), et un nombre entier de tours pour que la boucle reprenne sans saut.
+    final turns = (18 * 52 / loop).round().clamp(1, 12);
+    final shift = (scroll * turns * loop) % loop;
+
+    void wall(double from, double length, List<Offset> quad) {
       canvas.save();
-      canvas.transform(_homography(src, quad));
-      _fit(canvas, text, (Offset.zero & src).deflate(7), _style(fg, 34));
+      canvas.transform(_homography(Size(length, h), quad));
+      canvas.clipRect(Rect.fromLTWH(0, 0, length, h));
+      var x = -((from + shift) % loop);
+      while (x < length) {
+        for (final (s, tp) in panels) {
+          final w = tp.width + 2 * pad;
+          if (x + w > 0 && x < length) {
+            canvas.drawRect(Rect.fromLTWH(x, 0, w + 0.5, h), Paint()..color = s.background);
+            tp.paint(canvas, Offset(x + pad, (h - tp.height) / 2));
+            canvas.drawRect(Rect.fromLTWH(x + w - 1, 0, 2, h), Paint()..color = Colors.white.withValues(alpha: 0.16));
+          }
+          x += w;
+        }
+      }
+      // Liseré lumineux en haut, et léger reflet.
+      canvas.drawRect(Rect.fromLTWH(0, 0, length, 2.5), Paint()..color = _lime);
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, length, h * 0.45),
+        Paint()..color = Colors.white.withValues(alpha: 0.05),
+      );
       canvas.restore();
-      _quad(
-          canvas,
-          quad,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 0.8
-            ..color = Colors.black.withValues(alpha: 0.35));
     }
+
+    // Sens de lecture : face au mur, de gauche à droite.
+    wall(0, 20 * k, [cam.p(-5, 0, _board), cam.p(-5, 20, _board), cam.p(-5, 20), cam.p(-5, 0)]);
+    wall(20 * k, 10 * k, [cam.p(-5, 20, _board), cam.p(5, 20, _board), cam.p(5, 20), cam.p(-5, 20)]);
+    wall(30 * k, 20 * k, [cam.p(5, 20, _board), cam.p(5, 0, _board), cam.p(5, 0), cam.p(5, 20)]);
   }
 
   // ── Sol, lignes, marquage ───────────────────────────────────────────────────

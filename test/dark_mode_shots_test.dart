@@ -159,7 +159,15 @@ void main() {
                 ],
               ),
               SizedBox(height: 16),
-              PadelCourt3D(maxPlayers: 2, players: [CourtPlayer(name: 'Hamza', isMe: true)]),
+              PadelCourt3D(
+                maxPlayers: 2,
+                players: [CourtPlayer(name: 'Hamza', isMe: true)],
+                sponsors: [
+                  CourtSponsor('PADELUP', color: Color(0xFFC3D601)),
+                  CourtSponsor('SPONSOR A', background: Color(0xFFE11D48)),
+                  CourtSponsor('SPONSOR B', background: Colors.white, color: Color(0xFF0B0F0A)),
+                ],
+              ),
             ],
           ),
         ),
