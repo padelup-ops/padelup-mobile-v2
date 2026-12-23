@@ -8,6 +8,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/app_snackbar.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../shared/widgets/custom_text_field.dart';
+import '../../../shared/widgets/padel_court_3d.dart';
 import '../../../services/club_service.dart';
 import '../../../services/location_service.dart';
 import '../../../services/auth_service.dart';
@@ -150,6 +151,8 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              _buildCourtPreview(),
+              const SizedBox(height: 24),
               _buildBasicInfo(),
               const SizedBox(height: 24),
               _buildMatchType(),
@@ -681,6 +684,26 @@ class _CreateMatchScreenState extends State<CreateMatchScreen> {
             ),
           ),
         ],
+      ],
+    );
+  }
+
+  /// Le terrain en 3D, mis à jour au fil du formulaire : le club sur les bandeaux, l'organisateur en place, les amis
+  /// invités, et les places encore libres.
+  Widget _buildCourtPreview() {
+    final me = AuthService.instance.currentUser;
+    final invited = _availableFriends.where((f) => _selectedFriendIds.contains(f.userId)).take(_maxPlayers - 1);
+    return PadelCourt3D(
+      clubName: _selectedClub?.name,
+      maxPlayers: _maxPlayers,
+      players: [
+        CourtPlayer(name: me?.name ?? 'Vous', avatarUrl: me?.avatar, isMe: true),
+        for (final f in invited)
+          CourtPlayer(
+            name: (f.fullName ?? '').trim().isNotEmpty ? f.fullName! : f.username,
+            avatarUrl: f.avatar,
+            pending: true,
+          ),
       ],
     );
   }

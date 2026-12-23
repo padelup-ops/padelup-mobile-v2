@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,7 +12,9 @@ import 'package:intl/intl.dart';
 import '../../core/services/storage_service.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_text_styles.dart';
+import '../../services/auth_service.dart';
 import '../../shared/widgets/custom_button.dart';
+import '../../shared/widgets/padel_court_3d.dart';
 import '../autobook/auto_engine.dart';
 import 'anybuddy_api.dart';
 import 'assistant_js.dart';
@@ -441,13 +444,34 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
             ),
           const SizedBox(height: 8),
           Text(_status, style: AppTextStyles.bodySmall.copyWith(color: AppColors.textSecondary)),
-          const Spacer(),
+          // Le terrain du club, s'il reste de la place à l'écran.
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, box) => box.maxHeight < 170
+                  ? const SizedBox.shrink()
+                  : Center(
+                      child: SizedBox(
+                        width: math.min(box.maxWidth, (box.maxHeight - 16) * PadelCourt3D.aspectRatio),
+                        child: _court(),
+                      ),
+                    ),
+            ),
+          ),
           Text('Rien n\'est payé sans toi : je m\'arrête au paiement et tu confirmes.',
               style: AppTextStyles.caption.copyWith(color: AppColors.textSecondary)),
           const SizedBox(height: 12),
           CustomButton(text: 'Voir la page maintenant', type: ButtonType.outline, onPressed: () => setState(() => _revealed = true)),
         ],
       ),
+    );
+  }
+
+  /// Le terrain réservé, en 3D : le club sur les bandeaux, toi en place, trois partenaires à trouver.
+  Widget _court() {
+    final me = AuthService.instance.currentUser;
+    return PadelCourt3D(
+      clubName: widget.target.clubName,
+      players: [CourtPlayer(name: me?.name ?? 'Vous', avatarUrl: me?.avatar, isMe: true)],
     );
   }
 
@@ -492,6 +516,8 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
             Text('${widget.target.clubName} · ${_longWhen()}${slot.duration > 0 ? ' · ${slot.duration} min' : ''}'
                 '${slot.priceLabel.isEmpty ? '' : ' · ${slot.priceLabel}'}',
                 style: AppTextStyles.bodyLarge.copyWith(color: AppColors.textSecondary)),
+            const SizedBox(height: 16),
+            _court(),
             const SizedBox(height: 16),
             Row(
               children: [

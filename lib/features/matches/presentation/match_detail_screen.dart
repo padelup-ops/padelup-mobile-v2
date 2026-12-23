@@ -11,6 +11,7 @@ import '../../../core/theme/app_text_styles.dart';
 import '../../../shared/widgets/app_snackbar.dart';
 import '../../../shared/widgets/custom_button.dart';
 import '../../../shared/widgets/custom_map.dart';
+import '../../../shared/widgets/padel_court_3d.dart';
 import '../../../shared/models/match_model.dart';
 import '../../../services/match_service.dart';
 import '../../../services/deep_link_service.dart';
@@ -883,6 +884,8 @@ class _MatchDetailScreenState extends State<MatchDetailScreen>
               _buildResultsSummaryBanner(),
               const SizedBox(height: 20),
             ],
+            _buildCourt(confirmedPlayers),
+            const SizedBox(height: 20),
             if (confirmedPlayers.isNotEmpty) ...[
               Text(
                 'Joueurs confirmés (${confirmedPlayers.length})',
@@ -912,6 +915,31 @@ class _MatchDetailScreenState extends State<MatchDetailScreen>
           ],
         ),
       ),
+    );
+  }
+
+  /// Le terrain en 3D avec les joueurs confirmés à leur place ; toucher une place libre invite (organisateur).
+  Widget _buildCourt(List<PlayerSlot> confirmed) {
+    final currentUserId = StorageService.getUserId()?.toString();
+    final canInvite = _isOrganizer && !_isMatchCompleted && _match.status != MatchStatus.cancelled;
+    return PadelCourt3D(
+      clubName: _match.location.clubName,
+      maxPlayers: _match.maxPlayers,
+      onFreeTap: canInvite ? _showInvitePlayerModal : null,
+      players: [
+        for (final p in confirmed.take(4))
+          CourtPlayer(
+            name: p.displayName,
+            avatarUrl: p.userAvatar,
+            isMe: p.userId != null && p.userId == currentUserId,
+            onTap: p.userId == null
+                ? null
+                : () => Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => PlayerProfileViewScreen(userId: p.userId!)),
+                    ),
+          ),
+      ],
     );
   }
 

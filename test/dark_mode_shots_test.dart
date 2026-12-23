@@ -31,6 +31,8 @@ import 'package:padel_up/shared/widgets/club_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:padel_up/features/matchmaking/matchmaking_service.dart';
 import 'package:padel_up/features/matchmaking/radar_screen.dart';
+import 'package:padel_up/shared/widgets/padel_court_3d.dart';
+import 'package:padel_up/features/matches/presentation/create_match_screen.dart';
 
 Future<void> _font(String family, List<String> files) async {
   final loader = FontLoader(family);
@@ -143,6 +145,24 @@ void main() {
             ],
           ),
         ),
+    'creer-match': () => const CreateMatchScreen(),
+    'terrain-3d': () => Scaffold(
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: const [
+              PadelCourt3D(
+                clubName: 'Padel Horizon Lomme',
+                players: [
+                  CourtPlayer(name: 'Hamza', isMe: true),
+                  CourtPlayer(name: 'Yassine Gottai'),
+                  CourtPlayer(name: 'Reyanne', pending: true),
+                ],
+              ),
+              SizedBox(height: 16),
+              PadelCourt3D(maxPlayers: 2, players: [CourtPlayer(name: 'Hamza', isMe: true)]),
+            ],
+          ),
+        ),
     'radar': () => RadarScreen(
           demo: RadarDemo(
             players: [
@@ -223,6 +243,10 @@ void main() {
         AppColors.isDark = dark;
         await tester.binding.setSurfaceSize(const Size(390, 844));
         addTearDown(() => tester.binding.setSurfaceSize(null));
+        // Même largeur pour MediaQuery (mises en page adaptatives) que pour la surface dessinée.
+        tester.view.physicalSize = const Size(1170, 2532);
+        tester.view.devicePixelRatio = 3;
+        addTearDown(tester.view.reset);
         final errors = <Object>[];
         final old = FlutterError.onError;
         FlutterError.onError = (d) => errors.add(d.exception);
