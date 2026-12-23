@@ -38,6 +38,7 @@ import '../../../services/deep_link_service.dart';
 import '../../../core/services/storage_service.dart';
 import '../../matches/widgets/shared_match_invite_sheet.dart';
 import 'widgets/dashboard_activities_section.dart';
+import '../../matchmaking/radar_home_card.dart';
 import '../../season/seasons.dart';
 import '../../../shared/models/club_real_data.dart';
 import '../../autobook/auto_screens.dart';
@@ -540,6 +541,8 @@ class _DashboardScreenState extends State<DashboardScreen>
             const SizedBox(height: 8),
             // Réservation auto : prochaine ouverture surveillée, créneau trouvé, prochain match réservé.
             const AutoBookingHomeCard(),
+            // Radar des joueurs (app de test d'abord).
+            const RadarHomeCard(),
             _buildActivitiesSection(),
             _buildNearbyClubs(),
             if (_locationPermissionDenied)

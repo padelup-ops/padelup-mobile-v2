@@ -29,6 +29,8 @@ import 'package:padel_up/shared/models/match_model.dart';
 import 'package:padel_up/shared/widgets/match_card.dart';
 import 'package:padel_up/shared/widgets/club_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:padel_up/features/matchmaking/matchmaking_service.dart';
+import 'package:padel_up/features/matchmaking/radar_screen.dart';
 
 Future<void> _font(String family, List<String> files) async {
   final loader = FontLoader(family);
@@ -138,6 +140,31 @@ void main() {
               MatchCard(match: _match('1', 1, 'open'), currentUserId: '7'),
               const SizedBox(height: 12),
               MatchCard(match: _match('2', -2, 'completed', winners: [7]), currentUserId: '7'),
+            ],
+          ),
+        ),
+    'radar': () => RadarScreen(
+          demo: RadarDemo(
+            players: [
+              RadarPlayer(userId: 11, name: 'Yassine', level: 5, distanceKm: 2, isFriend: true,
+                  availability: [Availability(id: 1, dayOfWeek: 1, timeSlot: 'evening')]),
+              RadarPlayer(userId: 12, name: 'Reyanne', level: 6, distanceKm: 4.5,
+                  availability: [Availability(id: 2, dayOfWeek: 5, timeSlot: 'morning')]),
+              RadarPlayer(userId: 13, name: 'Karim', level: 4, distanceKm: 9, hasPendingProposal: true),
+              RadarPlayer(userId: 14, name: 'Sofia', level: 5, distanceKm: 12.5,
+                  availability: [Availability(id: 3, dayOfWeek: 6, timeSlot: 'afternoon')]),
+            ],
+            proposals: Proposals(sent: [
+              Proposal(id: 2, senderId: 7, senderName: 'Moi', receiverId: 13, receiverName: 'Karim',
+                  date: DateTime.now().add(const Duration(days: 3)), timeSlot: 'evening', status: 'pending'),
+            ], received: [
+              Proposal(id: 1, senderId: 12, senderName: 'Reyanne', receiverId: 7, receiverName: 'Moi',
+                  date: DateTime.now().add(const Duration(days: 2)), timeSlot: 'evening', status: 'pending',
+                  message: 'Partant pour un match à Lille ?', location: 'Lille'),
+            ]),
+            availabilities: [
+              Availability(id: 4, dayOfWeek: 1, timeSlot: 'evening'),
+              Availability(id: 5, dayOfWeek: 5, timeSlot: 'morning'),
             ],
           ),
         ),

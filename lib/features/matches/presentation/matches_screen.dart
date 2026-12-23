@@ -1,3 +1,4 @@
+import '../../matchmaking/radar_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import '../../../core/constants/app_messages.dart';
@@ -102,6 +103,11 @@ class _MatchesScreenState extends State<MatchesScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         actions: [
+          IconButton(
+            icon: Icon(Icons.radar, color: AppColors.textSecondary),
+            tooltip: 'Radar des joueurs',
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const RadarScreen())),
+          ),
           IconButton(
             icon: Icon(Icons.qr_code, color: AppColors.textSecondary),
             onPressed: _showJoinByCodeDialog,
