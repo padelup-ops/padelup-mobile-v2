@@ -199,14 +199,16 @@ class _ScopePainter extends CustomPainter {
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16),
     );
 
-    // Disque : vert nuit au centre, presque noir au bord.
+    // Disque : vert gazon lumineux au centre, vert profond au bord (un peu plus soutenu en mode sombre).
     canvas.drawCircle(
       c,
       r,
       Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0xFF24400F), Color(0xFF12240C), Color(0xFF070B08)],
-          stops: [0.0, 0.55, 1.0],
+        ..shader = RadialGradient(
+          colors: AppColors.isDark
+              ? const [Color(0xFF477A1E), Color(0xFF2C5519), Color(0xFF183515)]
+              : const [Color(0xFF6BA626), Color(0xFF447C22), Color(0xFF2A5A1F)],
+          stops: const [0.0, 0.55, 1.0],
         ).createShader(disc),
     );
 
@@ -242,7 +244,7 @@ class _ScopePainter extends CustomPainter {
             _lime.withValues(alpha: 0),
             _lime.withValues(alpha: 0),
             const Color(0xFF22D3EE).withValues(alpha: 0.10),
-            _lime.withValues(alpha: 0.42),
+            const Color(0xFFE9FF4A).withValues(alpha: 0.55),
           ],
           stops: const [0.0, 0.62, 0.82, 1.0],
         ).createShader(Rect.fromCircle(center: Offset.zero, radius: r)),
@@ -262,13 +264,13 @@ class _ScopePainter extends CustomPainter {
     final ring = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1
-      ..color = _lime.withValues(alpha: 0.22);
+      ..color = _lime.withValues(alpha: 0.38);
     for (final f in const [1 / 3, 2 / 3]) {
       canvas.drawCircle(c, r * f, ring);
     }
     final cross = Paint()
       ..strokeWidth = 1
-      ..color = _lime.withValues(alpha: 0.10);
+      ..color = _lime.withValues(alpha: 0.20);
     canvas.drawLine(Offset(c.dx - r, c.dy), Offset(c.dx + r, c.dy), cross);
     canvas.drawLine(Offset(c.dx, c.dy - r), Offset(c.dx, c.dy + r), cross);
 
@@ -300,7 +302,7 @@ class _ScopePainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
           text: '${(radiusKm * f).round()} km',
-          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: _lime.withValues(alpha: 0.75)),
+          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Colors.white.withValues(alpha: 0.85)),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
